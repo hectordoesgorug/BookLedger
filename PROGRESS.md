@@ -1,5 +1,9 @@
 # Development and release status
 
+## v2.0.0 development — CI and desktop shell
+
+Local development adds a two-job GitHub Actions verification workflow, a [security policy](SECURITY.md) with a private email reporting route, and a conservative ttkbootstrap desktop shell refresh. The shell retains all nine navigation actions, existing theme preferences, and page behavior. Catalog card redesign, data-model changes, Android UI changes, and production packaging are outside this work. The latest published release remains v1.2.0; no application version has been changed. Local verification and remaining native/hosted acceptance are recorded in [TEST_REPORT.md](TEST_REPORT.md).
+
 ## v1.2.0 stable release — November 21, 2026
 
 BookLedger v1.2.0 was published as the latest stable release on November 21, 2026. Annotated tag `v1.2.0` targets `3561873822e41c30aaa5445aa37fdaac7a4382c6`; `main` and `origin/main` were at that commit during publication verification. The [GitHub Release](https://github.com/hectordoesgorug/BookLedger/releases/tag/v1.2.0) contains the four approved assets, independently downloaded and verified against their SHA-256 values. The accepted rc1 artifacts were preserved unchanged through publication. At the November 21 post-release checkpoint, `dist/` was empty following intentional local build-artifact cleanup; candidate and final release packages were no longer staged locally. The published assets are unchanged. Visible-window verification of the corrected Windows ZIPs remains **SKIPPED**; physical acceptance limits remain in the [release checklist](docs/RELEASE_CHECKLIST_v1.2.0.md), [release notes](docs/RELEASE_NOTES_v1.2.0.md), and [candidate report](docs/RELEASE_CANDIDATE_v1.2.0-rc1.md). Exact asset identities and verification are recorded in [TEST_REPORT.md](TEST_REPORT.md).

@@ -52,6 +52,7 @@ Desktop–phone transfers use authenticated but **unencrypted local HTTP**. Pair
 
 ## Documentation
 
+- [Security policy and private vulnerability reporting](SECURITY.md)
 - [Android companion guide](https://github.com/hectordoesgorug/BookLedger/blob/v1.2.0/mobile/README.md)
 - [Privacy Notice](https://github.com/hectordoesgorug/BookLedger/blob/v1.2.0/docs/PRIVACY_NOTICE.md)
 - [Update system](https://github.com/hectordoesgorug/BookLedger/blob/v1.2.0/docs/UPDATE_SYSTEM.md)
@@ -71,6 +72,29 @@ py -3.14 -m venv .venv
 ```
 
 For Android development and release signing requirements, see the [Android guide](https://github.com/hectordoesgorug/BookLedger/blob/v1.2.0/mobile/README.md). Keep signing properties and keystores outside the repository.
+
+## Development checks
+
+The [CI workflow](.github/workflows/ci.yml) verifies pull requests targeting `main`, pushes to `main`, and manual runs. Its Windows job uses Python 3.14, installs the project in editable mode from `pyproject.toml`, and runs the complete pytest suite. The console reports passes, failures, and skips; a JUnit report is retained for seven days, including on failure. The separate Ubuntu job pins Flutter 3.50.0, resolves the committed lockfile, runs all Flutter tests, verifies Dart formatting, and analyzes source. Informational analyzer notices remain visible; warnings and errors fail the job.
+
+For desktop checks, run from the repository root in PowerShell:
+
+```powershell
+py -3.14 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.\.venv\Scripts\python.exe -m pytest -q -ra --junitxml=build/desktop-tests.xml
+```
+
+For companion checks, run from `mobile/` with Flutter 3.50.0:
+
+```text
+flutter pub get --enforce-lockfile
+flutter test --reporter expanded
+dart format --output=none --set-exit-if-changed lib test
+flutter analyze --no-fatal-infos
+```
+
+CI performs verification only. It does not build releases, sign APKs, deploy, or access credentials or production data. Skipped Tcl/Tk checks remain skips. Native Windows appearance, real display scaling, Android camera and transfer behavior, signed upgrades, and positive updates to a later stable release still require manual acceptance. Local results are recorded in [TEST_REPORT.md](TEST_REPORT.md); a locally validated workflow has not passed hosted CI until it runs on GitHub.
 
 ## License
 

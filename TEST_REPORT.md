@@ -685,3 +685,49 @@ All four public assets were independently downloaded to the ignored `build/v1.2.
 Both downloaded ZIPs pass CRC checks. The Portable archive has 75 entries under `BookLedger/`; the Fallback archive has 1,116 entries under `Fallback/`. The APK reports `com.bookledger.mobile`, version `1.2.0`, version code `3`; `apksigner verify` passed and reported production certificate SHA-256 `539e4a74e133604ec420c1d3a19584200e2a926f19f0ba7b4652de0bb7a85f3d`.
 
 All 16 v1.2.0-tagged file, release-page, and asset URLs referenced by the root and Android READMEs returned HTTP 200. The release candidate report and checklist links also returned HTTP 200. The visible-window check of the corrected Windows ZIPs remains **SKIPPED**; previously recorded physical acceptance **PARTIAL**, **SKIPPED**, and unverified results remain unchanged. No application test suites were rerun for this documentation and publication verification work.
+
+## CI foundation and desktop shell refresh — local verification
+
+The starting checkout was clean on `main` at `ad3cd86c7f512acba71f87ac307b39e324eb881e`, matching the remote reference. There was no existing CI workflow or security policy. Python 3.14.6 x64 was installed, but `.venv/` and Flutter package metadata had been removed during intentional cleanup. The task recreated only the environments needed for verification: `python -m venv .venv`, followed by `.venv\Scripts\python.exe -m pip install -e ".[dev]"`, and locked Flutter dependency resolution. Application and package versions remain 1.2.0 / 1.2.0+3; v2.0.0 development is unreleased.
+
+The desktop uses the declared development dependencies, including ttkbootstrap 2.2.10, Pillow 13.0.0, and pytest 9.2.0. These are distinct from the pinned Windows release-build requirements, which were inspected but not changed or used for packaging. No production build was made.
+
+### Automated checks
+
+Desktop commands ran from the repository root; Flutter and Dart commands ran from `mobile/`.
+
+| Command | Actual result |
+| --- | --- |
+| `.venv\Scripts\python.exe -m pytest tests/test_app_callbacks.py tests/test_intake_ui.py -q -rs --junitxml=build/phase1-baseline.xml` before edits | **104 passed, 2 skipped, 0 failed**. Skips were Tcl/Tk initialization failures. |
+| `.venv\Scripts\python.exe -m pytest tests/test_app_callbacks.py tests/test_intake_ui.py tests/test_status_colors.py -q -rs --junitxml=build/phase1-focused-final.xml` | **117 passed, 2 skipped, 0 failed**, with 22 dependency deprecation warnings. |
+| `.venv\Scripts\python.exe -m pytest -q -ra --junitxml=build/phase1-desktop-final.xml` | **688 passed, 17 skipped, 0 failed**, with 24 dependency deprecation warnings. All 17 skips are provider diagnostic cases requiring unavailable `ttk/sizegrip.tcl`. An earlier passing full run recorded 687 passed and 18 skipped, including one additional Tcl/Tk initialization skip. |
+| `.venv\Scripts\python.exe -m compileall -q src tests` | Passed. |
+| `.venv\Scripts\python.exe -m pip check` | Passed: no broken requirements. |
+| `flutter pub get --enforce-lockfile` | Passed; the committed lockfile was unchanged. |
+| `flutter test --reporter expanded` | **169 passed, 0 skipped, 0 failed**. |
+| `dart format --output=none --set-exit-if-changed lib test` | **40 files checked, 0 changed**. |
+| `flutter analyze --no-fatal-infos` | Exit **0**, with **21 informational Material import deprecations**, no warnings or errors. Notices remain visible; warnings and errors remain fatal. |
+| `actionlint .github/workflows/ci.yml` | Passed with actionlint **1.7.12**; the downloaded tool's SHA-256 was checked against its release manifest before execution. |
+| `git diff --check` | Passed; configured LF-to-CRLF notices are informational. |
+
+The new shell coverage exercises Clam, Flatly, Light and Dark at `1000×650` and `960×700`, plus a `1920×1080` case with doubled Tk point scaling. It checks navigation order, selected styling, text fit, header/search separation, banner keyboard activation, and footer containment with a maximum-sized shop logo and long status text. The dark shell's semantic status colors meet a 4.5:1 contrast check against both shell surfaces. Existing theme-persistence tests remain in the focused and full suites.
+
+Earlier development runs are retained as failed evidence: the first expanded focused run had **116 passed, 1 skipped, 2 failed** in intake geometry and preview sizing; restoring Tk scaling left **116 passed, 2 skipped, 1 failed** in geometry. An initial full run had **685 passed, 19 skipped, 1 failed** in that geometry check. A replacement harness using raw Tk roots exposed stale ttkbootstrap Style state (**109 passed, 2 skipped, 8 failed**). The corrected shell harness uses a ttkbootstrap root with process-wide DPI activation disabled and restores its original Tk scaling. It does not change production startup. A comparison loading the original application and callback tests from the starting commit recorded **104 passed, 2 skipped**; an isolated unchanged intake geometry test also passed. The final focused and full results above include the exact original form assertions. No assertions were relaxed and no production form code changed.
+
+Dependency warnings identify the retained `flatly` theme and the test harness's backward-compatible `hdpi` keyword as deprecated for a future ttkbootstrap 3.0. They were not suppressed, and no theme option or dependency floor was changed.
+
+### Native appearance and preservation
+
+A scripted native Windows app review used a disposable library, synthetic cover and record, and isolated configuration/profile paths. All nine navigation commands were exercised in each supported theme. Theme changes were saved and read back from the disposable configuration. Dashboard, Catalog, Inventory, Settings, and Add Book screenshots were captured; the form was opened, populated with unsaved sample text, and canceled. Common `1280×800`, minimum `1000×650`, and narrower `960×700` layouts were inspected. The narrower harness size does not change the application's `1000×650` minimum. The callback-error collector remained empty. A foreground native-window inspection also confirmed the dark shell and keyboard focus presentation.
+
+The 100%/200% automated cases use process-local Tk point scaling; Windows display settings were not changed. They verify shell geometry, not every page at real 200% Windows scaling. Existing fixed-width tables, form/canvas colors, and dense Settings controls remain subject to manual display acceptance and the deferred responsive-layout work. This task does not implement a Catalog card redesign or claim full accessibility acceptance for every existing page. Screenshots containing disposable pairing information are local diagnostics only and are not suitable for public documentation.
+
+The final diff contains no Android source, Flutter lockfile, SQLite schema, service/business logic, pairing protocol, update implementation, or release-packaging changes. Flutter regenerated two Windows plugin-registration files during dependency restoration; those incidental edits were removed from the final diff. No production library or device was used.
+
+### CI and security documentation
+
+The workflow has separate Windows Python 3.14 and Ubuntu Flutter 3.50.0 jobs, pull-request/push triggers for `main`, manual dispatch, read-only contents permission, timeouts, and cancellation of superseded runs. Editable installation preserves package-metadata tests. Pytest reports pass/failure/skip counts and writes JUnit diagnostics, uploaded even on failure. No signing, release, deployment, device, or credential step is present. Action versions and setup inputs were checked against upstream sources. This is local workflow validation; **no hosted GitHub Actions run has occurred for this change**.
+
+GitHub's read-only private-vulnerability-reporting endpoint returned `enabled: false`. The owner supplied `rom.areola@gmail.com` as the private reporting route for `SECURITY.md`; no repository setting was changed and no test email was sent. The policy identifies v1.2.0 as the latest stable release, avoids response-time guarantees, and preserves the documented unencrypted local HTTP, plaintext configuration/backup, stored-token protection, session-only capture, and update-checksum limitations. README, architecture, progress and policy text were reviewed against the coding-documentation-companion guidance, implementation, privacy notice and update guide. Relative-link checks passed.
+
+Hosted CI execution, real 200% Windows display scaling, Android hardware/camera/transfer acceptance, signed upgrades, and a positive update to a later stable release remain unverified. No commit, push, release action, GitHub setting change, or production-data change was performed.

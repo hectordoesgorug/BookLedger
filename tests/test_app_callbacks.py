@@ -272,15 +272,20 @@ def test_sidebar_footer_keeps_shop_logo_above_status_and_version():
         root.destroy()
 
 
-@pytest.mark.parametrize("geometry", ["1000x650+0+0", "960x700+0+0"])
-def test_sidebar_footer_fits_with_all_navigation_buttons_at_minimum_window_size(geometry):
+@pytest.mark.parametrize("theme", ["clam", "flatly", "bootstrap-light", "bootstrap-dark"])
+@pytest.mark.parametrize("geometry, scaling", [("1000x650+0+0", 4 / 3), ("960x700+0+0", 4 / 3), ("1920x1080+0+0", 8 / 3)])
+def test_sidebar_footer_fits_with_all_navigation_buttons_at_minimum_window_size(geometry, scaling, theme):
     try:
-        root = tk.Tk()
+        # Keep process-wide DPI awareness unchanged for later native Tk tests.
+        root = app_module._WindowBase(themename="flatly", hdpi=False)
     except tk.TclError as exc:
         pytest.skip(f"Tk widget geometry tests require a display: {exc}")
+    original_scaling = root.tk.call("tk", "scaling")
     try:
         root.geometry(geometry)
-        root.theme_style = ttk.Style(root)
+        root.tk.call("tk", "scaling", scaling)
+        root.theme_style = root.style
+        app_module.apply_theme_to_style(root.theme_style, theme)
         github_activations = []
         root.show_page = lambda *_args: None
         root._open_shop_link = lambda: None
@@ -310,6 +315,16 @@ def test_sidebar_footer_fits_with_all_navigation_buttons_at_minimum_window_size(
         assert root.brand_logo_label.winfo_rooty() < root.mobile_connection_status_label.winfo_rooty()
         assert root.mobile_connection_status_label.winfo_rooty() + root.mobile_connection_status_label.winfo_height() <= sidebar_bottom
         assert len(root.nav_buttons) == len(NAVIGATION_ITEMS)
+        assert list(root.nav_buttons) == [name for name, _icon, _fallback in NAVIGATION_ITEMS]
+        root.current_page = "Inventory"
+        BookLedgerApp._update_active_navigation(root)
+        assert root.nav_buttons["Inventory"].cget("style") == "SidebarActive.TButton"
+        assert root.nav_buttons["Catalog"].cget("style") == "Sidebar.TButton"
+        assert root.theme_style.lookup("SidebarActive.TButton", "background") != root.theme_style.lookup("Sidebar.TButton", "background")
+        assert root.page_title.winfo_rootx() + root.page_title.winfo_width() <= root.search_entry.winfo_rootx()
+        for name, button in root.nav_buttons.items():
+            text_width = tkfont.Font(root=root, font=root.theme_style.lookup(button.cget("style"), "font")).measure(name)
+            assert text_width + app_module.NAV_ICON_FRAME_SIZE + 24 <= button.winfo_width()
         assert "Visit GitHub" not in [child.cget("text") for child in root.sidebar.winfo_children() if "text" in child.keys()]
         assert root.application_banner_button.cget("takefocus") != "0"
         assert root.application_banner_button.winfo_ismapped()
@@ -333,6 +348,7 @@ def test_sidebar_footer_fits_with_all_navigation_buttons_at_minimum_window_size(
         assert root.status_label.winfo_rootx() + root.status_label.winfo_width() <= version.winfo_rootx()
         assert version.winfo_rooty() + version.winfo_height() <= root.winfo_rooty() + root.winfo_height()
     finally:
+        root.tk.call("tk", "scaling", original_scaling)
         root.destroy()
 
 
@@ -1445,6 +1461,7 @@ def test_configure_style_uses_the_matching_ttk_configure_call(
     active_theme, native_theme, monkeypatch
 ):
     calls = []
+    maps = []
 
     class ThemeStyle:
         def theme_use(self):
@@ -1453,15 +1470,18 @@ def test_configure_style_uses_the_matching_ttk_configure_call(
         def configure(self, style_name, **options):
             calls.append(("ttkbootstrap", style_name, options))
 
+        def map(self, style_name, **options):
+            maps.append(("ttkbootstrap", style_name, options))
+
     def native_configure(style, style_name, **options):
         calls.append(("native", style_name, options))
 
     monkeypatch.setattr(app_module.ttk.Style, "configure", native_configure)
+    monkeypatch.setattr(app_module.ttk.Style, "map", lambda _style, name, **options: maps.append(("native", name, options)))
     subject = SimpleNamespace(theme_style=ThemeStyle())
 
     BookLedgerApp._configure_style(subject)
 
-    assert len(calls) == 8
     assert {source for source, _style_name, _options in calls} == {
         "native" if native_theme else "ttkbootstrap"
     }
@@ -1473,6 +1493,9 @@ def test_configure_style_uses_the_matching_ttk_configure_call(
         "borderwidth": 0,
     }
     assert any(style_name == "Banner.TButton" for _source, style_name, _options in calls)
+    assert {source for source, _name, _options in maps} == {"native" if native_theme else "ttkbootstrap"}
+    assert {name for _source, name, _options in maps} == {"Sidebar.TButton", "SidebarActive.TButton", "Banner.TButton"}
+    assert not {name for _source, name, _options in calls} & {"TButton", "TLabel", "TFrame", "TEntry"}
 
 
 def test_navigation_icons_use_uniform_larger_geometry():

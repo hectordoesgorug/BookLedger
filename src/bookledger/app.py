@@ -59,7 +59,7 @@ from bookledger.services.single_instance import (
     LibraryInstanceLock,
     LibraryLockError,
 )
-from bookledger.ui.status_colors import ERROR_COLOR, INVENTORY_STATUS_COLORS, NEUTRAL_COLOR, SUCCESS_COLOR, WARNING_COLOR, status_message_color
+from bookledger.ui.status_colors import ERROR_COLOR, INVENTORY_STATUS_COLORS, NEUTRAL_COLOR, SUCCESS_COLOR, WARNING_COLOR, status_message_color, status_color_for_theme
 
 CATALOG_CARD_WIDTH = 250
 CATALOG_CARD_GAP = 14
@@ -384,17 +384,48 @@ class BookLedgerApp(_WindowBase):
         if style.theme_use() == "clam":
             def configure(style_name, **options):
                 return ttk.Style.configure(style, style_name, **options)
+            def map_style(style_name, **options):
+                return ttk.Style.map(style, style_name, **options)
         else:
             configure = style.configure
+            map_style = style.map
+
+        dark = style.theme_use() == "bootstrap-dark"
+        background = "#18212c" if dark else "#f3f6fa"
+        sidebar = "#202c3a" if dark else "#e8eef5"
+        foreground = "#edf3fa" if dark else "#243447"
+        muted = "#b3c4d6" if dark else "#52647a"
+        accent = "#9fc9fa" if dark else "#174f83"
+        selected = "#344f6d" if dark else "#d4e5f5"
+        hover = "#2c4056" if dark else "#dce7f2"
+        border = "#607b99" if dark else "#8aa6c2"
 
         configure("Treeview", rowheight=30, font=("Segoe UI", 10), borderwidth=0)
         configure("Treeview.Heading", font=("Segoe UI", 10, "bold"), padding=8)
-        configure("Sidebar.TButton", anchor="w", padding=(14, 2), font=("Segoe UI", 10))
-        configure("SidebarActive.TButton", anchor="w", padding=(14, 2), font=("Segoe UI", 10, "bold"))
-        configure("Banner.TButton", anchor="w", padding=0, borderwidth=0, relief="flat", font=("Segoe UI", 17, "bold"))
+        configure("Shell.TFrame", background=background)
+        configure("Sidebar.TFrame", background=sidebar)
+        configure("Workspace.TFrame", relief="solid", borderwidth=1)
+        configure("Section.TLabelframe", borderwidth=1, relief="solid")
+        configure("Section.TLabelframe.Label", foreground=foreground, font=("Segoe UI", 10, "bold"))
+        configure("PageTitle.TLabel", background=background, foreground=foreground, font=("Segoe UI", 22, "bold"))
+        configure("Shell.TLabel", background=background, foreground=muted, font=("Segoe UI", 9))
+        configure("Sidebar.TLabel", background=sidebar, foreground=muted, font=("Segoe UI", 9))
+        configure("Sidebar.TButton", anchor="w", padding=(12, 2), font=("Segoe UI", 10), background=sidebar, foreground=foreground, bordercolor=sidebar, relief="flat")
+        configure("SidebarActive.TButton", anchor="w", padding=(12, 2), font=("Segoe UI", 10, "bold"), background=selected, foreground=accent, bordercolor=border, relief="solid")
+        for name in ("Sidebar.TButton", "SidebarActive.TButton"):
+            map_style(name,
+                background=[("disabled", sidebar), ("pressed", selected), ("active", hover)],
+                foreground=[("disabled", muted), ("!disabled", accent if name == "SidebarActive.TButton" else foreground)],
+                bordercolor=[("focus", accent), ("active", border)],
+                focuscolor=[("!disabled", accent)],
+            )
+        configure("Banner.TButton", anchor="w", padding=0, borderwidth=0, relief="flat", font=("Segoe UI", 17, "bold"), background=sidebar, foreground=foreground)
+        map_style("Banner.TButton", background=[("active", hover)], bordercolor=[("focus", accent)])
         configure("Primary.TButton", padding=(12, 8), font=("Segoe UI", 10, "bold"))
         configure("Invalid.TEntry", fieldbackground="#fff0f0")
         configure("Invalid.TCombobox", fieldbackground="#fff0f0")
+        if getattr(self, "mobile_connection_status_label", None) is not None:
+            self._update_mobile_connection_indicator()
 
     def _apply_theme_selection(self):
         selected_label = str(self.theme_var.get() or "")
@@ -427,12 +458,13 @@ class BookLedgerApp(_WindowBase):
         return True
 
     def _build_shell(self):
-        shell = ttk.Frame(self)
+        shell = ttk.Frame(self, style="Shell.TFrame")
         shell.pack(fill="both", expand=True)
-        self.sidebar = ttk.Frame(shell, padding=(12, 10), width=210)
+        sidebar_width = max(210, tkfont.Font(root=self, font=("Segoe UI", 10, "bold")).measure("Sale History") + NAV_ICON_FRAME_SIZE + 56)
+        self.sidebar = ttk.Frame(shell, padding=(12, 12), width=sidebar_width, style="Sidebar.TFrame")
         self.sidebar.pack(side="left", fill="y")
         self.sidebar.pack_propagate(False)
-        brand = ttk.Frame(self.sidebar)
+        brand = ttk.Frame(self.sidebar, style="Sidebar.TFrame")
         brand.pack(fill="x", pady=(0, 8))
         self._application_banner_image = None
         try:
@@ -486,31 +518,31 @@ class BookLedgerApp(_WindowBase):
             help_text = NAVIGATION_TOOLTIPS[name]
             button.bind("<Enter>", lambda event, message=help_text: self._show_hover_tooltip(event, message), add="+")
             button.bind("<Leave>", self._hide_hover_tooltip, add="+")
-        ttk.Frame(self.sidebar).pack(fill="both", expand=True)
-        footer = ttk.Frame(self.sidebar)
+        ttk.Frame(self.sidebar, style="Sidebar.TFrame").pack(fill="both", expand=True)
+        footer = ttk.Frame(self.sidebar, style="Sidebar.TFrame")
         footer.pack(fill="x")
         self._build_sidebar_footer(footer)
 
-        right = ttk.Frame(shell, padding=(22, 18))
+        right = ttk.Frame(shell, padding=(10, 16), style="Shell.TFrame")
         right.pack(side="left", fill="both", expand=True)
-        header = ttk.Frame(right)
-        header.pack(fill="x", pady=(0, 18))
-        self.page_title = ttk.Label(header, text="Dashboard", font=("Segoe UI", 22, "bold"))
+        header = ttk.Frame(right, style="Shell.TFrame", padding=(10, 0))
+        header.pack(fill="x", pady=(0, 14))
+        self.page_title = ttk.Label(header, text="Dashboard", style="PageTitle.TLabel")
         self.page_title.pack(side="left")
         self.global_search = tk.StringVar()
-        search_frame = ttk.Frame(header)
+        search_frame = ttk.Frame(header, style="Shell.TFrame")
         search_frame.pack(side="right")
-        ttk.Label(search_frame, text="⌕", font=("Segoe UI", 16)).pack(side="left", padx=(0, 5))
-        self.search_entry = ttk.Entry(search_frame, textvariable=self.global_search, width=34)
+        ttk.Label(search_frame, text="⌕", style="Shell.TLabel", font=("Segoe UI", 16)).pack(side="left", padx=(0, 5))
+        self.search_entry = ttk.Entry(search_frame, textvariable=self.global_search, width=24)
         self.search_entry.pack(side="left")
         self.search_entry.bind("<Return>", lambda _e: self.show_page("Catalog"))
-        self.workspace = ttk.Frame(right)
-        status_row = ttk.Frame(right)
+        self.workspace = ttk.Frame(right, style="Workspace.TFrame", padding=10)
+        status_row = ttk.Frame(right, style="Shell.TFrame", padding=(10, 0))
         status_row.pack(side="bottom", fill="x", pady=(12, 0))
-        self.version_label = ttk.Label(status_row, text=f"Version {__version__}", foreground="#64748b", font=("Segoe UI", 9))
+        self.version_label = ttk.Label(status_row, text=f"Version {__version__}", style="Shell.TLabel")
         self.version_label.pack(side="right", padx=(12, 0))
         self.status_var = tk.StringVar(value=self._theme_startup_warning or "Ready")
-        self.status_label = ttk.Label(status_row, textvariable=self.status_var, anchor="w")
+        self.status_label = ttk.Label(status_row, textvariable=self.status_var, anchor="w", style="Shell.TLabel")
         self.status_label.pack(side="left", fill="x", expand=True)
         self._bind_status_color(self.status_var, self.status_label)
         self.workspace.pack(fill="both", expand=True)
@@ -526,19 +558,21 @@ class BookLedgerApp(_WindowBase):
 
     def _build_sidebar_footer(self, footer):
         self._brand_image = None
-        self.brand_logo_label = ttk.Label(footer, cursor="hand2")
+        self.brand_logo_label = ttk.Label(footer, cursor="hand2", style="Sidebar.TLabel")
         self.brand_logo_label.bind("<Button-1>", lambda _event: self._open_shop_link())
         self.brand_logo_label.pack(anchor="w", pady=(0, 8))
         self._refresh_brand_logo()
         self.mobile_connection_status_var = tk.StringVar()
-        self.mobile_connection_status_label = ttk.Label(footer, textvariable=self.mobile_connection_status_var, foreground=NEUTRAL_COLOR)
+        self.mobile_connection_status_label = ttk.Label(footer, textvariable=self.mobile_connection_status_var, style="Sidebar.TLabel", foreground=NEUTRAL_COLOR)
         self.mobile_connection_status_label.pack(anchor="w", pady=(0, 5))
         self._update_mobile_connection_indicator()
 
-    @staticmethod
-    def _bind_status_color(variable, label):
+    def _bind_status_color(self, variable, label):
         def update_color(*_args):
-            label.configure(foreground=status_message_color(variable.get()))
+            color = status_message_color(variable.get())
+            if str(label.cget("style")) == "Shell.TLabel":
+                color = status_color_for_theme(color, self.theme_style.theme_use())
+            label.configure(foreground=color)
 
         variable.trace_add("write", update_color)
         update_color()
@@ -825,17 +859,17 @@ class BookLedgerApp(_WindowBase):
         cards.pack(fill="x", pady=(0, 20))
         metrics = [("Total Copies", counts.get("Total copies", 0)), ("Distinct Titles", counts.get("Distinct Titles", 0)), ("Available", counts.get("Available", 0)), ("Listed", counts.get("Listed", 0)), ("Not for Sale", counts.get("Not for Sale", 0)), ("Sold", counts.get("Sold", 0))]
         for idx, (label, value) in enumerate(metrics):
-            card = ttk.LabelFrame(cards, text=label, padding=16)
+            card = ttk.LabelFrame(cards, text=label, padding=16, style="Section.TLabelframe")
             card.grid(row=idx // 3, column=idx % 3, sticky="nsew", padx=(0, 12), pady=(0, 12))
             ttk.Label(card, text=str(value), font=("Segoe UI", 25, "bold")).pack(anchor="w")
             cards.grid_columnconfigure(idx % 3, weight=1)
-        actions = ttk.LabelFrame(self.workspace, text="Quick actions", padding=16)
+        actions = ttk.LabelFrame(self.workspace, text="Quick actions", padding=16, style="Section.TLabelframe")
         actions.pack(fill="x", pady=(0, 18))
         self._catalog_action_button(actions, text="＋  Add a book", style="Primary.TButton", command=self.open_add_form).pack(side="left", padx=(0, 8))
         ttk.Button(actions, text="Open catalog", command=lambda: self.show_page("Catalog")).pack(side="left", padx=8)
         ttk.Button(actions, text="Open Poster Folder", command=self._open_poster_folder).pack(side="left", padx=8)
         ttk.Button(actions, text="Back up now", command=self.create_backup).pack(side="left", padx=8)
-        recent = ttk.LabelFrame(self.workspace, text="Recently added copies", padding=12)
+        recent = ttk.LabelFrame(self.workspace, text="Recently added copies", padding=12, style="Section.TLabelframe")
         recent.pack(fill="both", expand=True)
         self._make_tree(recent, columns=("code", "title", "author", "status", "price"), headings=("Copy ID", "Title", "Author", "Status", "Price"), height=8)
         rows = self.catalog.list_copies()
@@ -1411,12 +1445,12 @@ class BookLedgerApp(_WindowBase):
         self._populate_catalog()
 
     def _build_acquisitions(self):
-        panel = ttk.LabelFrame(self.workspace, text="Catalog intake", padding=22)
+        panel = ttk.LabelFrame(self.workspace, text="Catalog intake", padding=22, style="Section.TLabelframe")
         panel.pack(fill="x", anchor="n")
         ttk.Label(panel, text="Add one physical copy at a time, with a dedicated photo and its own valuation.", wraplength=700).pack(anchor="w", pady=(0, 14))
         self._catalog_action_button(panel, text="＋  Add a book", style="Primary.TButton", command=self.open_add_form).pack(anchor="w")
         ttk.Label(panel, text="Tip: use Ctrl+N from anywhere in BookLedger to start intake.", foreground="#64748b").pack(anchor="w", pady=(14, 0))
-        duplicate = ttk.LabelFrame(self.workspace, text="Intake rules", padding=16)
+        duplicate = ttk.LabelFrame(self.workspace, text="Intake rules", padding=16, style="Section.TLabelframe")
         duplicate.pack(fill="x", pady=18)
         for line in ("ISBN is optional; ISBN-10/13 check digits are validated with manual override.",
                      "The seven required inputs must be valid before a copy can be saved.",
@@ -1541,7 +1575,7 @@ class BookLedgerApp(_WindowBase):
 
     def _build_reports(self):
         counts = self.catalog.counts()
-        summary = ttk.LabelFrame(self.workspace, text="Inventory Summary", padding=12)
+        summary = ttk.LabelFrame(self.workspace, text="Inventory Summary", padding=12, style="Section.TLabelframe")
         summary.pack(fill="x", anchor="n")
         summary_labels = ("Total copies", "Distinct Titles", *COPY_STATUSES)
         for index, label in enumerate(summary_labels):
@@ -1550,7 +1584,7 @@ class BookLedgerApp(_WindowBase):
             summary.grid_columnconfigure(index, weight=1)
 
         values = self.reports.inventory_valuation()
-        valuation = ttk.LabelFrame(self.workspace, text="Inventory Valuation", padding=12)
+        valuation = ttk.LabelFrame(self.workspace, text="Inventory Valuation", padding=12, style="Section.TLabelframe")
         valuation.pack(fill="x", pady=(10, 0))
         for index, (label, key) in enumerate((
             ("Total Library Value", "total_library_value"),
@@ -1577,7 +1611,7 @@ class BookLedgerApp(_WindowBase):
         return date(month_index // 12, month_index % 12 + 1, 1)
 
     def _build_monthly_revenue_chart(self, parent):
-        panel = ttk.LabelFrame(parent, text="Monthly Revenue", padding=10)
+        panel = ttk.LabelFrame(parent, text="Monthly Revenue", padding=10, style="Section.TLabelframe")
         panel.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
         self._report_today = date.today().replace(day=1)
         earliest = self.reports.earliest_recorded_book_date()
@@ -1655,7 +1689,7 @@ class BookLedgerApp(_WindowBase):
         canvas.create_text(12, (top + bottom) / 2, text=f"Revenue ({self.currency})", angle=90, fill="#334155", font=("Segoe UI", 9, "bold"))
 
     def _build_genre_chart(self, parent):
-        panel = ttk.LabelFrame(parent, text="Books by Genre", padding=10)
+        panel = ttk.LabelFrame(parent, text="Books by Genre", padding=10, style="Section.TLabelframe")
         panel.grid(row=0, column=1, sticky="nsew", padx=(6, 0))
         self._genre_rows = self.reports.books_by_genre()
         if not self._genre_rows:
@@ -1742,7 +1776,7 @@ class BookLedgerApp(_WindowBase):
         parent.columnconfigure(1, weight=2, uniform="metadata")
         parent.rowconfigure(0, weight=1)
 
-        panel = ttk.LabelFrame(parent, text="Metadata Sources", padding=12)
+        panel = ttk.LabelFrame(parent, text="Metadata Sources", padding=12, style="Section.TLabelframe")
         panel.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
         ttk.Label(panel, text="Enabled sources are searched from top to bottom. Drag a source by its handle to change priority.", wraplength=560).pack(anchor="w")
         self._provider_rows = {}
@@ -1789,12 +1823,12 @@ class BookLedgerApp(_WindowBase):
         self._provider_config_status_label.pack(anchor="w", pady=(8, 0))
         self._bind_status_color(self._provider_config_status, self._provider_config_status_label)
 
-        planned = ttk.LabelFrame(parent, text="Planned metadata integrations", padding=16)
+        planned = ttk.LabelFrame(parent, text="Planned metadata integrations", padding=16, style="Section.TLabelframe")
         planned.grid(row=1, column=0, sticky="ew", padx=(0, 8), pady=(8, 0))
         for name in ("ISBNdb", "WorldCat", "Goodreads"):
             ttk.Label(planned, text=f"{name} — planned; not integrated.", wraplength=560).pack(anchor="w", pady=2)
 
-        diagnostic = ttk.LabelFrame(parent, text="ISBN Lookup Test", padding=10)
+        diagnostic = ttk.LabelFrame(parent, text="ISBN Lookup Test", padding=10, style="Section.TLabelframe")
         diagnostic.grid(row=0, column=1, rowspan=2, sticky="nsew")
         ttk.Label(
             diagnostic,
@@ -1817,7 +1851,7 @@ class BookLedgerApp(_WindowBase):
         }
         saved_credentials = self._load_api_credentials()
         for provider_id, (name, credential_label, description) in descriptions.items():
-            section = ttk.LabelFrame(parent, text=name, padding=12)
+            section = ttk.LabelFrame(parent, text=name, padding=12, style="Section.TLabelframe")
             section.pack(fill="x", anchor="n", pady=(0, 10))
             section.columnconfigure(0, minsize=140)
             ttk.Label(section, text=description, wraplength=920).grid(row=0, column=0, columnspan=7, sticky="w", pady=(0, 8))
@@ -1933,7 +1967,7 @@ class BookLedgerApp(_WindowBase):
 
     def _build_storage_settings(self, parent):
         parent.columnconfigure((0, 1, 2), weight=1, uniform="storage")
-        backups = ttk.LabelFrame(parent, text="Backup and verification", padding=12)
+        backups = ttk.LabelFrame(parent, text="Backup and verification", padding=12, style="Section.TLabelframe")
         backups.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
         backup_actions = (
             ("Back Up Now", self.create_backup, "Create a verified snapshot of the current library."),
@@ -1946,7 +1980,7 @@ class BookLedgerApp(_WindowBase):
             button.pack(fill="x", pady=3)
             self._add_hover_tooltip(button, help_text)
 
-        recovery = ttk.LabelFrame(parent, text="Copy and storage recovery", padding=12)
+        recovery = ttk.LabelFrame(parent, text="Copy and storage recovery", padding=12, style="Section.TLabelframe")
         recovery.grid(row=0, column=1, sticky="nsew", padx=6)
         count = self.lifecycle.trash_count()
         recovery_actions = (
@@ -1960,7 +1994,7 @@ class BookLedgerApp(_WindowBase):
             button.pack(fill="x", pady=3)
             self._add_hover_tooltip(button, help_text)
 
-        logging_panel = ttk.LabelFrame(parent, text="Diagnostic log", padding=12)
+        logging_panel = ttk.LabelFrame(parent, text="Diagnostic log", padding=12, style="Section.TLabelframe")
         logging_panel.grid(row=0, column=2, sticky="nsew", padx=(6, 0))
         self.logging_var = tk.BooleanVar(value=self._logging_enabled)
         self.view_log_button = ttk.Button(logging_panel, text="View Log", command=self.view_log, state="normal" if self._logging_enabled else "disabled")
@@ -2010,7 +2044,7 @@ class BookLedgerApp(_WindowBase):
             self.catalog.add_location, self.catalog.rename_location, self.catalog.delete_location,
             row=1, column=0,
         )
-        themes = ttk.LabelFrame(parent, text="Customize", padding=12)
+        themes = ttk.LabelFrame(parent, text="Customize", padding=12, style="Section.TLabelframe")
         themes.grid(row=1, column=1, sticky="nsew", padx=(6, 0), pady=(6, 0))
         ttk.Label(themes, text="Choose from themes available in this installation.", foreground="#64748b").grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 8))
         ttk.Label(themes, text="Theme:").grid(row=1, column=0, sticky="w", padx=(0, 6))
@@ -2153,7 +2187,7 @@ class BookLedgerApp(_WindowBase):
             self.status_var.set(f"Currency is {self.currency}; settings reconciliation will be retried at startup.")
 
     def _build_value_list_editor(self, parent, title, kind, list_values, assignment_count, add_value, rename_value, delete_value, *, row, column):
-        panel = ttk.LabelFrame(parent, text=title, padding=10)
+        panel = ttk.LabelFrame(parent, text=title, padding=10, style="Section.TLabelframe")
         panel.grid(row=row, column=column, sticky="nsew", padx=(0, 6) if column == 0 else (6, 0), pady=(0, 6) if row == 0 else (6, 0))
         panel.columnconfigure(0, weight=1)
         panel.rowconfigure(0, weight=1)
@@ -2721,7 +2755,8 @@ class BookLedgerApp(_WindowBase):
         if service.status != "error":
             self._mobile_service_error_logged = False
         variable.set(text)
-        label.configure(foreground=color)
+        theme = self.theme_style.theme_use() if hasattr(self, "theme_style") else ""
+        label.configure(foreground=status_color_for_theme(color, theme))
         self._mobile_indicator_last_connected = service.connected
 
     def _record_mobile_activity(self, event):
