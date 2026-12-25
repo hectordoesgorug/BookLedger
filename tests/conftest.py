@@ -7,6 +7,9 @@ import pytest
 def resize_window():
     """Wait for an exact client size within the window manager's limits."""
     def resize(window, width, height, position=""):
+        # Windows accounts for decorations and the work area only after mapping.
+        window.update()
+        assert window.winfo_ismapped(), "Map the test window before measuring client limits"
         minimum = window.minsize()
         maximum = window.maxsize()
         target = tuple(
@@ -24,7 +27,7 @@ def resize_window():
         try:
             window.geometry(f"{target[0]}x{target[1]}{position}")
             window.update()
-            if (window.winfo_width(), window.winfo_height()) != target:
+            if not configured.get() and (window.winfo_width(), window.winfo_height()) != target:
                 window.wait_variable(configured)
             window.update()
             actual = (window.winfo_width(), window.winfo_height())

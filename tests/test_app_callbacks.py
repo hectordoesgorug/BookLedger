@@ -276,10 +276,16 @@ def test_sidebar_footer_keeps_shop_logo_above_status_and_version():
 @pytest.mark.parametrize("theme", ["clam", "flatly", "bootstrap-light", "bootstrap-dark"])
 @pytest.mark.parametrize("geometry, scaling", [("1000x650+0+0", 4 / 3), ("960x700+0+0", 4 / 3), ("1920x1080+0+0", 8 / 3)])
 def test_sidebar_footer_fits_with_all_navigation_buttons_at_minimum_window_size(geometry, scaling, theme):
+    previous_root = tk._default_root
     try:
         # Keep process-wide DPI awareness unchanged for later native Tk tests.
         root = app_module._WindowBase(themename="flatly", hdpi=False)
     except tk.TclError as exc:
+        # Style initialization can fail after Tk has registered a live default
+        # root. Its interpreter would own subsequent tests' implicit PhotoImages.
+        partial = tk._default_root
+        if partial is not previous_root and isinstance(partial, app_module._WindowBase):
+            partial.destroy()
         pytest.skip(f"Tk widget geometry tests require a display: {exc}")
     original_scaling = root.tk.call("tk", "scaling")
     try:
@@ -1102,13 +1108,29 @@ def test_catalog_card_shows_identity_hierarchy_and_no_price():
         root.destroy()
 
 
-def test_inventory_tree_keeps_all_columns_and_horizontal_scrollbar_reachable(resize_window):
+def _resize_inventory(root, resize_window, mapped_limit):
+    if mapped_limit:
+        # The hosted client limit only becomes known when the root is mapped.
+        def limit_client(event):
+            if event.widget is root:
+                root.maxsize(1008, 681)
+
+        root.bind("<Map>", limit_client, add="+")
+    actual = resize_window(root, 960, 700, "+0+0")
+    if mapped_limit:
+        assert actual == (960, 681)
+    elif root.maxsize()[0] >= 960 and root.maxsize()[1] >= 700:
+        assert actual == (960, 700)
+
+
+@pytest.mark.parametrize("mapped_limit", [False, True], ids=["native-limits", "mapped-limit"])
+def test_inventory_tree_keeps_all_columns_and_horizontal_scrollbar_reachable(resize_window, mapped_limit):
     try:
         root = tk.Tk()
     except tk.TclError as exc:
         pytest.skip(f"Tk inventory geometry requires a display: {exc}")
     try:
-        resize_window(root, 960, 700, "+0+0")
+        _resize_inventory(root, resize_window, mapped_limit)
         parent = ttk.Frame(root, padding=12)
         parent.pack(fill="both", expand=True)
         subject = SimpleNamespace(current_page="Inventory")
@@ -1130,17 +1152,22 @@ def test_inventory_tree_keeps_all_columns_and_horizontal_scrollbar_reachable(res
         assert isinstance(horizontal, ttk.Scrollbar)
         assert str(horizontal.cget("orient")) == "horizontal"
         assert horizontal.winfo_ismapped()
+        assert horizontal.winfo_y() + horizontal.winfo_height() <= subject.tree_container.winfo_height()
+        subject.tree.xview_moveto(1.0)
+        root.update_idletasks()
+        assert horizontal.get()[1] == 1.0
     finally:
         root.destroy()
 
 
-def test_inventory_filter_toolbar_stays_inside_a_small_supported_workspace(resize_window):
+@pytest.mark.parametrize("mapped_limit", [False, True], ids=["native-limits", "mapped-limit"])
+def test_inventory_filter_toolbar_stays_inside_a_small_supported_workspace(resize_window, mapped_limit):
     try:
         root = tk.Tk()
     except tk.TclError as exc:
         pytest.skip(f"Tk inventory toolbar geometry requires a display: {exc}")
     try:
-        resize_window(root, 960, 700, "+0+0")
+        _resize_inventory(root, resize_window, mapped_limit)
         shell = ttk.Frame(root)
         shell.pack(fill="both", expand=True)
         sidebar = ttk.Frame(shell, width=210)
