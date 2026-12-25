@@ -913,6 +913,7 @@ def test_catalog_grid_renders_fixed_width_cards_left_aligned_at_responsive_sizes
         container = ttk.Frame(shell, padding=(22, 18))
         container.pack(side="left", fill="both", expand=True)
         subject = SimpleNamespace(
+            _page_bg="#18212c",
             _catalog_card_widgets=[],
             _catalog_grid_columns=0,
             after_idle=root.after_idle,
@@ -922,7 +923,9 @@ def test_catalog_grid_renders_fixed_width_cards_left_aligned_at_responsive_sizes
         subject._layout_catalog_cards = lambda width: BookLedgerApp._layout_catalog_cards(subject, width)
         BookLedgerApp._build_catalog_grid(subject, container)
         canvas = subject.catalog_canvas
+        assert canvas.cget("background") == subject._page_bg
         cards = subject.catalog_cards
+        assert cards.cget("style") == "Workspace.TFrame"
         scrollbar = next(child for child in container.winfo_children() if isinstance(child, ttk.Scrollbar))
         root.update()
         widgets = []
@@ -1049,6 +1052,8 @@ def test_catalog_card_shows_identity_hierarchy_and_no_price():
         subject._load_catalog_thumbnail = lambda *_args: (_ for _ in ()).throw(OSError("missing test cover"))
         subject._queue_catalog_layout = lambda *_args: None
         subject.theme_style = style
+        BookLedgerApp._configure_style(subject)
+        subject._card_surface = lambda parent: BookLedgerApp._card_surface(subject, parent)
         subject.paths = SimpleNamespace(data=Path("."))
         subject.open_copy_details = lambda *_args: None
         subject.show_copy_context_menu = lambda *_args: None
@@ -1091,19 +1096,62 @@ def test_catalog_card_shows_identity_hierarchy_and_no_price():
                 collect(child)
 
         collect(card)
-        assert texts[0] == "BL-000007"
+        assert texts[-2] == "BL-000007"
+        assert card.cget("background") == subject._surface
         assert any("The Brothers Karamazov" in text for text in texts)
         assert any("Fyodor Dostoevsky" in text for text in texts)
         assert any("Literary Fiction" in text for text in texts)
         assert texts[-1] == "Copy 1 of 3"
         assert not any("1234.56" in text or "Price" in text for text in texts)
         genre_label = next(widget for widget in widgets if isinstance(widget, tk.Label) and "Literary Fiction" in widget.cget("text"))
+        assert genre_label.winfo_width() < card.winfo_width() * 0.75
         assert genre_label.cget("background") != style.lookup("TFrame", "background")
         assert card.winfo_width() == CATALOG_CARD_WIDTH
         assert {item.winfo_width() for item in subject._catalog_card_widgets} == {CATALOG_CARD_WIDTH}
         assert len({item.winfo_height() for item in subject._catalog_card_widgets}) == 1
         long_labels = [widget.cget("text") for widget in subject._catalog_card_widgets[1].winfo_children() if isinstance(widget, tk.Label)]
         assert any("Custom Genre" in label for label in long_labels)
+    finally:
+        root.destroy()
+
+
+def test_dashboard_preserves_metrics_actions_and_recent_table(resize_window):
+    try:
+        root = tk.Tk()
+    except tk.TclError as exc:
+        pytest.skip(f"Tk dashboard requires a display: {exc}")
+    try:
+        resize_window(root, 960, 700, "+0+0")
+        root.theme_style = ttk.Style(root)
+        BookLedgerApp._configure_style(root)
+        root.workspace = ttk.Frame(root, padding=(12, 0))
+        root.workspace.pack(fill="both", expand=True, padx=(210, 0))
+        root.current_page = "Dashboard"
+        counts = {"Total copies": 15, "Distinct Titles": 9, "Available": 6,
+                  "Listed": 4, "Not for Sale": 3, "Sold": 2}
+        root.catalog = SimpleNamespace(counts=lambda: counts, list_copies=lambda: [])
+        root._card_surface = lambda parent: BookLedgerApp._card_surface(root, parent)
+        root._make_tree = lambda *args, **kw: BookLedgerApp._make_tree(root, *args, **kw)
+        root._catalog_action_button = ttk.Button
+        root.open_add_form = root._open_poster_folder = root.create_backup = lambda: None
+        root._on_tree_double_click = lambda event: None
+        BookLedgerApp._build_dashboard(root)
+        root.update_idletasks()
+
+        cards, _, actions, _, recent = root.workspace.winfo_children()
+        metrics = [tuple(label.cget("text") for label in card.winfo_children())
+                   for card in cards.winfo_children()]
+        assert metrics == [(name.title() if name == "Total copies" else name, str(value))
+                           for name, value in counts.items()]
+        widths = [card.winfo_width() for card in cards.winfo_children()]
+        assert max(widths) - min(widths) <= 1
+        buttons = actions.winfo_children()
+        assert len(buttons) == 4
+        assert buttons[0].cget("style") == "LibraryPrimary.TButton"
+        assert buttons[-1].winfo_x() + buttons[-1].winfo_reqwidth() <= actions.winfo_width()
+        assert root.tree.cget("style") == "Inventory.Treeview"
+        assert root.tree["columns"] == ("code", "title", "author", "status", "price")
+        assert recent.winfo_ismapped()
     finally:
         root.destroy()
 
@@ -1701,10 +1749,20 @@ def test_configure_style_uses_the_matching_ttk_configure_call(
         "borderwidth": 0,
     }
     inventory_tree = next(options for _source, style_name, options in calls if style_name == "Inventory.Treeview")
-    assert inventory_tree == {"rowheight": 34, "font": ("Segoe UI", 10), "borderwidth": 0}
+    surface = "#213142" if active_theme == "bootstrap-dark" else "#ffffff"
+    assert inventory_tree == {
+        "rowheight": 34, "font": ("Segoe UI", 10), "borderwidth": 0,
+        "background": surface, "fieldbackground": surface,
+        "foreground": "#edf3fa" if active_theme == "bootstrap-dark" else "#243447",
+        "bordercolor": "#395064" if active_theme == "bootstrap-dark" else "#cedce6",
+    }
     assert any(style_name == "Banner.TButton" for _source, style_name, _options in calls)
     assert {source for source, _name, _options in maps} == {"native" if native_theme else "ttkbootstrap"}
-    assert {name for _source, name, _options in maps} == {"Sidebar.TButton", "SidebarActive.TButton", "Banner.TButton", "Inventory.Treeview"}
+    assert {name for _source, name, _options in maps} == {
+        "Sidebar.TButton", "SidebarActive.TButton", "Banner.TButton", "Inventory.Treeview",
+        "Inventory.Treeview.Heading", "Library.TCombobox", "Search.TEntry",
+        "LibraryPrimary.TButton", "Library.TButton",
+    }
     inventory_map = next(options for _source, style_name, options in maps if style_name == "Inventory.Treeview")
     expected_selected = "#344f6d" if active_theme == "bootstrap-dark" else "#d4e5f5"
     expected_text = "#edf3fa" if active_theme == "bootstrap-dark" else "#243447"

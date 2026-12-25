@@ -15,7 +15,7 @@ import webbrowser
 from decimal import Decimal
 from calendar import monthrange
 from datetime import date
-from PIL import Image, ImageTk
+from PIL import Image, ImageOps, ImageTk
 
 from bookledger import __version__
 from bookledger.ui.updates import UpdatePage
@@ -393,40 +393,72 @@ class BookLedgerApp(_WindowBase):
 
         dark = style.theme_use() == "bootstrap-dark"
         background = "#18212c" if dark else "#f3f6fa"
-        sidebar = "#202c3a" if dark else "#e8eef5"
+        sidebar = "#082c40"
+        surface = "#213142" if dark else "#ffffff"
+        line = "#395064" if dark else "#cedce6"
+        self._page_bg = background
+        self._surface = surface
+        self._line = line
+        self._muted = "#bfd0df" if dark else "#465d73"
+        self._preview = "#152432" if dark else "#edf3f7"
         foreground = "#edf3fa" if dark else "#243447"
-        muted = "#b3c4d6" if dark else "#52647a"
         accent = "#9fc9fa" if dark else "#174f83"
         selected = "#344f6d" if dark else "#d4e5f5"
         hover = "#2c4056" if dark else "#dce7f2"
         border = "#607b99" if dark else "#8aa6c2"
 
         configure("Treeview", rowheight=30, font=("Segoe UI", 10), borderwidth=0)
-        configure("Inventory.Treeview", rowheight=34, font=("Segoe UI", 10), borderwidth=0)
-        map_style("Inventory.Treeview", background=[("selected", selected)], foreground=[("selected", foreground)])
         configure("Treeview.Heading", font=("Segoe UI", 10, "bold"), padding=8)
-        configure("Inventory.Treeview.Heading", font=("Segoe UI", 10, "bold"), padding=(8, 9))
+        configure("Inventory.Treeview", rowheight=34, font=("Segoe UI", 10), borderwidth=0,
+                  background=surface, fieldbackground=surface, foreground=foreground, bordercolor=line)
+        map_style("Inventory.Treeview", background=[("selected", selected)], foreground=[("selected", foreground)])
+        configure("Inventory.Treeview.Heading", font=("Segoe UI", 10, "bold"), padding=(6, 7),
+                  background=sidebar if dark else "#e2edf4", foreground=foreground,
+                  bordercolor=line, lightcolor=line, darkcolor=line, relief="flat")
+        map_style("Inventory.Treeview.Heading", background=[("active", hover)], foreground=[("active", foreground)])
+        configure("Card.TFrame", background=surface)
+        configure("Card.TLabel", background=surface, foreground=foreground, font=("Segoe UI", 10, "bold"))
+        configure("Detail.TLabel", background=surface, foreground=self._muted, font=("Segoe UI", 9))
+        configure("Metric.TLabel", background=surface, foreground="#68ded1" if dark else "#00736f",
+                  font=("Segoe UI", 21, "bold"))
+        configure("Library.TCombobox", padding=(6, 5), fieldbackground=surface, foreground=foreground,
+                  background=surface, arrowcolor=foreground, bordercolor=line, lightcolor=line, darkcolor=line)
+        map_style("Library.TCombobox", fieldbackground=[("readonly", surface)],
+                  foreground=[("readonly", foreground)], bordercolor=[("focus", accent), ("active", border)])
+        configure("Search.TEntry", padding=(8, 7), fieldbackground=surface, foreground=foreground,
+                  bordercolor=line, lightcolor=line, darkcolor=line)
+        map_style("Search.TEntry", bordercolor=[("focus", accent)])
         configure("Shell.TFrame", background=background)
         configure("Sidebar.TFrame", background=sidebar)
-        configure("Workspace.TFrame", relief="solid", borderwidth=1)
+        configure("Workspace.TFrame", background=background, borderwidth=0)
         configure("Section.TLabelframe", borderwidth=1, relief="solid")
         configure("Section.TLabelframe.Label", foreground=foreground, font=("Segoe UI", 10, "bold"))
-        configure("Toolbar.TFrame", background=background, borderwidth=1, relief="solid")
+        configure("Toolbar.TFrame", background=surface)
         configure("SectionHeading.TLabel", background=background, foreground=foreground, font=("Segoe UI", 12, "bold"))
         configure("PageTitle.TLabel", background=background, foreground=foreground, font=("Segoe UI", 22, "bold"))
-        configure("Shell.TLabel", background=background, foreground=muted, font=("Segoe UI", 9))
-        configure("Sidebar.TLabel", background=sidebar, foreground=muted, font=("Segoe UI", 9))
-        configure("Sidebar.TButton", anchor="w", padding=(12, 2), font=("Segoe UI", 10), background=sidebar, foreground=foreground, bordercolor=sidebar, relief="flat")
-        configure("SidebarActive.TButton", anchor="w", padding=(12, 2), font=("Segoe UI", 10, "bold"), background=selected, foreground=accent, bordercolor=border, relief="solid")
+        configure("Shell.TLabel", background=background, foreground=self._muted, font=("Segoe UI", 9))
+        configure("Sidebar.TLabel", background=sidebar, foreground="#d7e9f3", font=("Segoe UI", 9))
         for name in ("Sidebar.TButton", "SidebarActive.TButton"):
-            map_style(name,
-                background=[("disabled", sidebar), ("pressed", selected), ("active", hover)],
-                foreground=[("disabled", muted), ("!disabled", accent if name == "SidebarActive.TButton" else foreground)],
-                bordercolor=[("focus", accent), ("active", border)],
-                focuscolor=[("!disabled", accent)],
-            )
-        configure("Banner.TButton", anchor="w", padding=0, borderwidth=0, relief="flat", font=("Segoe UI", 17, "bold"), background=sidebar, foreground=foreground)
-        map_style("Banner.TButton", background=[("active", hover)], bordercolor=[("focus", accent)])
+            active = name == "SidebarActive.TButton"
+            fill = "#007c76" if active else sidebar
+            configure(name, anchor="w", padding=(10, 2), font=("Segoe UI", 10, "bold" if active else "normal"),
+                      background=fill, foreground="white", bordercolor=fill, lightcolor=fill, darkcolor=fill,
+                      relief="flat", borderwidth=1)
+            map_style(name, background=[("pressed", "#005e60"), ("active", "#126575" if active else "#16465c")],
+                      foreground=[("disabled", "#9fb7c5"), ("!disabled", "white")],
+                      bordercolor=[("focus", "#73eee1")], focuscolor=[("focus", "white")])
+        configure("Banner.TButton", anchor="w", padding=0, borderwidth=0, relief="flat", font=("Segoe UI", 17, "bold"), background=sidebar, foreground="white")
+        map_style("Banner.TButton", background=[("active", "#16465c")], bordercolor=[("focus", "white")])
+        for name, primary in (("LibraryPrimary.TButton", True), ("Library.TButton", False)):
+            fill = "#00766e" if primary else ("#30475c" if dark else "#e4eef6")
+            configure(name, padding=(10, 5), font=("Segoe UI", 10, "bold" if primary else "normal"),
+                      background=fill, foreground="white" if primary else foreground, relief="flat",
+                      bordercolor=fill if primary else border, lightcolor=fill, darkcolor=fill, borderwidth=1)
+            map_style(name, background=[("disabled", background), ("pressed", "#004b49" if primary else selected),
+                                        ("active", "#005f5b" if primary else hover),
+                                        ("focus", "#005f5b" if primary else selected)],
+                      foreground=[("disabled", self._muted), ("!disabled", "white" if primary else foreground)],
+                      bordercolor=[("focus", accent)], focuscolor=[("focus", "white" if primary else accent)])
         configure("Primary.TButton", padding=(12, 8), font=("Segoe UI", 10, "bold"))
         configure("Invalid.TEntry", fieldbackground="#fff0f0")
         configure("Invalid.TCombobox", fieldbackground="#fff0f0")
@@ -491,7 +523,7 @@ class BookLedgerApp(_WindowBase):
             "<Return>", lambda _event: self.application_banner_button.invoke(), add="+"
         )
         self.application_banner_button.pack(anchor="w")
-        ttk.Separator(self.sidebar).pack(fill="x", pady=(0, 6))
+
         self.nav_buttons = {}
         self._nav_image_sets = {}
         for name, icon_file, fallback in NAVIGATION_ITEMS:
@@ -501,7 +533,11 @@ class BookLedgerApp(_WindowBase):
                 for visible_size in NAV_ICON_CONTENT_SIZES:
                     raster = render_svg_icon(icon_path, frame_size=NAV_ICON_FRAME_SIZE, content_size=visible_size)
                     if raster is not None:
-                        images.append(ImageTk.PhotoImage(raster, master=self))
+                        # Preserve the SVG's internal details on the navy sidebar.
+                        icon = ImageOps.colorize(raster.convert("L"), "#ffffff", "#18617a",
+                                                 blackpoint=105, whitepoint=228)
+                        icon.putalpha(raster.getchannel("A"))
+                        images.append(ImageTk.PhotoImage(icon, master=self))
             self._nav_image_sets[name] = tuple(images)
             button = ttk.Button(
                 self.sidebar,
@@ -539,10 +575,10 @@ class BookLedgerApp(_WindowBase):
         search_frame = ttk.Frame(header, style="Shell.TFrame")
         search_frame.pack(side="right")
         ttk.Label(search_frame, text="⌕", style="Shell.TLabel", font=("Segoe UI", 16)).pack(side="left", padx=(0, 5))
-        self.search_entry = ttk.Entry(search_frame, textvariable=self.global_search, width=24)
+        self.search_entry = ttk.Entry(search_frame, textvariable=self.global_search, width=30, style="Search.TEntry")
         self.search_entry.pack(side="left")
         self.search_entry.bind("<Return>", lambda _e: self.show_page("Catalog"))
-        self.workspace = ttk.Frame(right, style="Workspace.TFrame", padding=10)
+        self.workspace = ttk.Frame(right, style="Workspace.TFrame", padding=(8, 0))
         status_row = ttk.Frame(right, style="Shell.TFrame", padding=(10, 0))
         status_row.pack(side="bottom", fill="x", pady=(12, 0))
         self.version_label = ttk.Label(status_row, text=f"Version {__version__}", style="Shell.TLabel")
@@ -859,23 +895,31 @@ class BookLedgerApp(_WindowBase):
     def refresh_current(self):
         self.show_page(self.current_page)
 
+    def _card_surface(self, parent, padding=10):
+        return tk.Frame(parent, background=self._surface, highlightbackground=self._line,
+                        highlightthickness=1, padx=padding, pady=padding)
+
     def _build_dashboard(self):
         counts = self.catalog.counts()
-        cards = ttk.Frame(self.workspace)
-        cards.pack(fill="x", pady=(0, 20))
+        cards = ttk.Frame(self.workspace, style="Workspace.TFrame")
+        cards.pack(fill="x", pady=(0, 6))
         metrics = [("Total Copies", counts.get("Total copies", 0)), ("Distinct Titles", counts.get("Distinct Titles", 0)), ("Available", counts.get("Available", 0)), ("Listed", counts.get("Listed", 0)), ("Not for Sale", counts.get("Not for Sale", 0)), ("Sold", counts.get("Sold", 0))]
         for idx, (label, value) in enumerate(metrics):
-            card = ttk.LabelFrame(cards, text=label, padding=16, style="Section.TLabelframe")
-            card.grid(row=idx // 3, column=idx % 3, sticky="nsew", padx=(0, 12), pady=(0, 12))
-            ttk.Label(card, text=str(value), font=("Segoe UI", 25, "bold")).pack(anchor="w")
-            cards.grid_columnconfigure(idx % 3, weight=1)
-        actions = ttk.LabelFrame(self.workspace, text="Quick actions", padding=16, style="Section.TLabelframe")
+            card = self._card_surface(cards)
+            card.grid(row=idx // 3, column=idx % 3, sticky="nsew",
+                      padx=((0, 6), (3, 3), (6, 0))[idx % 3], pady=(0, 10))
+            ttk.Label(card, text=label, style="Card.TLabel").pack(anchor="w")
+            ttk.Label(card, text=str(value), style="Metric.TLabel").pack(anchor="w")
+            cards.grid_columnconfigure(idx % 3, weight=1, uniform="metrics")
+        ttk.Label(self.workspace, text="Quick actions", style="SectionHeading.TLabel").pack(anchor="w", pady=(0, 6))
+        actions = ttk.Frame(self.workspace, style="Workspace.TFrame")
         actions.pack(fill="x", pady=(0, 18))
-        self._catalog_action_button(actions, text="＋  Add a book", style="Primary.TButton", command=self.open_add_form).pack(side="left", padx=(0, 8))
-        ttk.Button(actions, text="Open catalog", command=lambda: self.show_page("Catalog")).pack(side="left", padx=8)
-        ttk.Button(actions, text="Open Poster Folder", command=self._open_poster_folder).pack(side="left", padx=8)
-        ttk.Button(actions, text="Back up now", command=self.create_backup).pack(side="left", padx=8)
-        recent = ttk.LabelFrame(self.workspace, text="Recently added copies", padding=12, style="Section.TLabelframe")
+        self._catalog_action_button(actions, text="＋  Add a book", style="LibraryPrimary.TButton", command=self.open_add_form).pack(side="left", padx=(0, 8))
+        ttk.Button(actions, style="Library.TButton", text="Open catalog", command=lambda: self.show_page("Catalog")).pack(side="left", padx=8)
+        ttk.Button(actions, style="Library.TButton", text="Open Poster Folder", command=self._open_poster_folder).pack(side="left", padx=8)
+        ttk.Button(actions, style="Library.TButton", text="Back up now", command=self.create_backup).pack(side="left", padx=8)
+        ttk.Label(self.workspace, text="Recently added copies", style="SectionHeading.TLabel").pack(anchor="w", pady=(0, 6))
+        recent = ttk.Frame(self.workspace, style="Workspace.TFrame")
         recent.pack(fill="both", expand=True)
         self._make_tree(recent, columns=("code", "title", "author", "status", "price"), headings=("Copy ID", "Title", "Author", "Status", "Price"), height=8)
         rows = self.catalog.list_copies()
@@ -885,14 +929,14 @@ class BookLedgerApp(_WindowBase):
 
     def _build_catalog_page(self, inventory=False):
         self._catalog_inventory = inventory
-        top = ttk.Frame(self.workspace)
+        top = ttk.Frame(self.workspace, style="Workspace.TFrame")
         top.pack(fill="x", pady=(0, 12))
         ttk.Label(
             top,
             text="Physical copy inventory" if inventory else "Your collection",
             style="SectionHeading.TLabel",
         ).pack(side="left")
-        self._catalog_action_button(top, text="＋ Add Book", style="Primary.TButton", command=self.open_add_form).pack(side="right")
+        self._catalog_action_button(top, text="＋ Add Book", style="LibraryPrimary.TButton", command=self.open_add_form).pack(side="right")
         filters = ttk.Frame(self.workspace, padding=(10, 8), style="Toolbar.TFrame")
         filters.pack(fill="x", pady=(0, 12))
         self.genre_filter = tk.StringVar(value="All")
@@ -906,16 +950,18 @@ class BookLedgerApp(_WindowBase):
             ("Location", self.location_filter, ("All",) + locations, 14),
             ("Status", self.status_filter, ("All",) + COPY_STATUSES, 12),
         )
-        for label, variable, values, width in filter_specs:
-            ttk.Label(filters, text=label).pack(side="left", padx=(0, 5))
-            combo = ttk.Combobox(filters, textvariable=variable, values=values, state="readonly", width=width)
-            combo.pack(side="left", padx=(0, 10))
+        for column, (label, variable, values, weight) in enumerate(filter_specs):
+            filters.columnconfigure(column, weight=weight)
+            ttk.Label(filters, text=label, style="Detail.TLabel").grid(row=0, column=column, sticky="w")
+            combo = ttk.Combobox(filters, textvariable=variable, values=values, state="readonly",
+                                 width=1, style="Library.TCombobox")
+            combo.grid(row=1, column=column, sticky="ew", padx=(0, 8))
             combo.bind("<<ComboboxSelected>>", lambda _event: self._populate_catalog())
-        ttk.Button(filters, text="Clear", command=self._clear_filters).pack(side="left")
-        frame = ttk.Frame(self.workspace)
+        ttk.Button(filters, text="Clear", style="Library.TButton", command=self._clear_filters).grid(row=1, column=4)
+        frame = ttk.Frame(self.workspace, style="Workspace.TFrame")
         frame.pack(fill="both", expand=True)
         if inventory:
-            self._catalog_action_button(top, text="Edit Selected", command=self.open_selected_edit).pack(side="right", padx=(0, 8))
+            self._catalog_action_button(top, text="Edit Selected", style="Library.TButton", command=self.open_selected_edit).pack(side="right", padx=(0, 8))
             self._make_tree(frame, columns=("code", "copy_number", "title", "author", "genre", "format", "condition", "location", "price", "status"), headings=("Copy ID", "Copy #", "Title", "Author", "Genre", "Format", "Condition", "Location", f"Price ({self.currency})", "Status"), height=18)
             self._inventory_status_tags = {}
             for status, color in INVENTORY_STATUS_COLORS.items():
@@ -927,21 +973,20 @@ class BookLedgerApp(_WindowBase):
             for col in self.tree["columns"]:
                 self.tree.heading(col, command=lambda c=col: self._sort_inventory(c))
         else:
-            sort_bar = ttk.Frame(frame)
-            sort_bar.pack(fill="x", pady=(0, 8))
-            ttk.Label(sort_bar, text="Sort by").pack(side="left")
+            filters.columnconfigure(5, weight=10)
+            ttk.Label(filters, text="Sort by", style="Detail.TLabel").grid(row=0, column=5, sticky="w", padx=(12, 0))
             self.catalog_sort = tk.StringVar(value=getattr(self, "_catalog_sort_value", "Title"))
-            sort_box = ttk.Combobox(sort_bar, textvariable=self.catalog_sort, values=("Title", "Copy ID", "Price"), state="readonly", width=12)
-            sort_box.pack(side="left", padx=(6, 0))
+            sort_box = ttk.Combobox(filters, style="Library.TCombobox", textvariable=self.catalog_sort, values=("Title", "Copy ID", "Price"), state="readonly", width=1)
+            sort_box.grid(row=1, column=5, sticky="ew", padx=(12, 4))
             sort_box.bind("<<ComboboxSelected>>", self._catalog_sort_changed)
             descending = getattr(self, "_catalog_sort_descending", False)
             direction_button = ttk.Button(
-                sort_bar,
+                filters, style="Library.TButton",
                 text="↓" if descending else "↑",
                 width=3,
                 command=self._toggle_catalog_sort_direction,
             )
-            direction_button.pack(side="left", padx=(4, 0))
+            direction_button.grid(row=1, column=6)
             self.catalog_sort_direction_button = direction_button
             self._add_hover_tooltip(direction_button, "Up arrow means ascending; down arrow means descending. Click to toggle.")
             self._build_catalog_grid(frame)
@@ -951,7 +996,7 @@ class BookLedgerApp(_WindowBase):
         container = ttk.Frame(parent)
         self.tree_container = container
         container.pack(fill="both", expand=True)
-        tree_style = "Inventory.Treeview" if getattr(self, "current_page", None) == "Inventory" else "Treeview"
+        tree_style = "Inventory.Treeview" if getattr(self, "current_page", None) in ("Inventory", "Dashboard") else "Treeview"
         self.tree = ttk.Treeview(container, columns=columns, show="headings", height=height, selectmode="browse", style=tree_style)
         widths = {"code": 110, "copy_number": 74, "title": 210, "author": 160, "genre": 120, "format": 115, "condition": 110, "status": 115, "price": 110, "location": 120}
         for col, heading in zip(columns, headings):
@@ -997,12 +1042,12 @@ class BookLedgerApp(_WindowBase):
         self.status_var.set(f"{len(rows)} physical copy/copies shown")
 
     def _build_catalog_grid(self, parent):
-        self.catalog_canvas = tk.Canvas(parent, highlightthickness=0)
+        self.catalog_canvas = tk.Canvas(parent, highlightthickness=0, background=self._page_bg)
         scrollbar = ttk.Scrollbar(parent, orient="vertical", command=self.catalog_canvas.yview)
         self.catalog_canvas.configure(yscrollcommand=scrollbar.set)
         self.catalog_canvas.pack(side="left", fill="both", expand=True)
         scrollbar.pack(side="right", fill="y")
-        self.catalog_cards = ttk.Frame(self.catalog_canvas)
+        self.catalog_cards = ttk.Frame(self.catalog_canvas, style="Workspace.TFrame")
         self._catalog_window = self.catalog_canvas.create_window((0, 0), window=self.catalog_cards, anchor="nw")
         canvas = self.catalog_canvas
         cards = self.catalog_cards
@@ -1070,21 +1115,18 @@ class BookLedgerApp(_WindowBase):
             self._catalog_title_font = tkfont.Font(
                 root=self, family="Segoe UI", size=12, weight="bold"
             )
-        self._catalog_genre_font = tkfont.Font(root=self, family="Segoe UI", size=9, weight="bold")
-        author_font_spec = ttk.Style(self).lookup("TLabel", "font") or "TkDefaultFont"
-        if getattr(self, "_catalog_author_font_spec", None) != author_font_spec:
-            self._catalog_author_font_spec = author_font_spec
-            self._catalog_author_font = tkfont.Font(root=self, font=author_font_spec)
+            self._catalog_genre_font = tkfont.Font(root=self, family="Segoe UI", size=9, weight="bold")
+            self._catalog_author_font = tkfont.Font(root=self, family="Segoe UI", size=10)
         title_area_height = self._catalog_two_line_height(
             self.catalog_cards, self._catalog_title_font, CATALOG_CARD_WIDTH - 40
         )
         author_area_height = self._catalog_two_line_height(
             self.catalog_cards, self._catalog_author_font, CATALOG_CARD_WIDTH - 40
         )
-        for index, row in enumerate(rows):
-            card = ttk.LabelFrame(self.catalog_cards, text=row["copy_code"], padding=8, width=CATALOG_CARD_WIDTH)
+        for row in rows:
+            card = self._card_surface(self.catalog_cards)
             self._catalog_card_widgets.append(card)
-            art = tk.Frame(card, width=CATALOG_CARD_WIDTH - 40, height=180, background="#edf1f5")
+            art = tk.Frame(card, width=CATALOG_CARD_WIDTH - 40, height=180, background=self._preview)
             art.pack(fill="x", pady=(0, 7))
             art.pack_propagate(False)
             photo_path = Path(row["photo_path"])
@@ -1093,10 +1135,10 @@ class BookLedgerApp(_WindowBase):
             try:
                 photo = ImageTk.PhotoImage(self._load_catalog_thumbnail(photo_path, row["status"]))
                 self._catalog_images.append(photo)
-                image_label = tk.Label(art, image=photo, background="#edf1f5")
+                image_label = tk.Label(art, image=photo, background=self._preview)
                 image_label.place(relx=0.5, rely=0.5, anchor="center")
             except (OSError, tk.TclError):
-                tk.Label(art, text="Photo Unavailable", background="#edf1f5", foreground="#596579").place(relx=0.5, rely=0.5, anchor="center")
+                tk.Label(art, text="Photo Unavailable", background=self._preview, foreground=self._muted).place(relx=0.5, rely=0.5, anchor="center")
             decoration = self._catalog_thumbnail_indicator(row["status"])
             if decoration == "sold":
                 tk.Label(art, text="SOLD", bg="#b42318", fg="white", font=("Segoe UI", 12, "bold"), padx=10, pady=4).place(relx=0.5, rely=0.5, anchor="center")
@@ -1112,7 +1154,7 @@ class BookLedgerApp(_WindowBase):
                 title,
                 self._catalog_title_font,
                 CATALOG_CARD_WIDTH - 40,
-                title_area_height,
+                title_area_height if "\n" in title else 0,
             )
             author = truncate_to_two_lines(
                 row["author"], CATALOG_CARD_WIDTH - 40, self._catalog_author_font.measure
@@ -1122,9 +1164,9 @@ class BookLedgerApp(_WindowBase):
                 author,
                 self._catalog_author_font,
                 CATALOG_CARD_WIDTH - 40,
-                author_area_height,
-                foreground="#64748b",
-                pady=(2, 3),
+                author_area_height if "\n" in author else 0,
+                foreground=self._muted,
+                pady=(0, 4),
             )
             genre_background, genre_foreground = genre_label_colors(
                 row.get("genre", ""), self.theme_style.theme_use()
@@ -1141,20 +1183,26 @@ class BookLedgerApp(_WindowBase):
                 anchor="w",
                 justify="left",
                 wraplength=CATALOG_CARD_WIDTH - 54,
-                height=2,
                 padx=7,
                 pady=3,
             )
-            genre.pack(fill="x", anchor="w", pady=(1, 2))
-            ttk.Label(card, text=self._physical_copy_label(row), foreground="#596579").pack(anchor="w", pady=(2, 0))
+            genre.pack(anchor="w")
+            footer = ttk.Frame(card, style="Card.TFrame")
+            footer.pack(fill="x", pady=(6, 0))
+            ttk.Label(footer, text=row["copy_code"], style="Detail.TLabel").pack(side="right")
+            ttk.Label(footer, text=self._physical_copy_label(row), style="Detail.TLabel").pack(side="left")
+
             def bind_card(widget, copy_id=row["copy_id"]):
                 widget.bind("<Double-Button-1>", lambda _event: self.open_copy_details(copy_id))
                 widget.bind("<Button-3>", lambda event: self.show_copy_context_menu(copy_id, event.x_root, event.y_root))
                 for child in widget.winfo_children():
                     bind_card(child, copy_id)
             bind_card(card)
-        for card in self._catalog_card_widgets:
-            self._fix_catalog_card_geometry(card)
+        if self._catalog_card_widgets:
+            self.catalog_cards.update_idletasks()
+            height = max(card.winfo_reqheight() for card in self._catalog_card_widgets)
+            for card in self._catalog_card_widgets:
+                self._fix_catalog_card_geometry(card, height)
         self._queue_catalog_layout(self.catalog_canvas)
 
     @staticmethod
@@ -1176,11 +1224,13 @@ class BookLedgerApp(_WindowBase):
     def _catalog_text_block(
         parent, text, font, wraplength, height, *, foreground=None, pady=0
     ):
-        area = ttk.Frame(parent, height=height)
+        area = ttk.Frame(parent, height=height, style="Card.TFrame")
         area.pack(fill="x", anchor="w", pady=pady)
-        area.pack_propagate(False)
+        if height:
+            area.pack_propagate(False)
         label = ttk.Label(
             area,
+            style="Card.TLabel",
             text=text,
             font=font,
             wraplength=wraplength,
@@ -1192,15 +1242,17 @@ class BookLedgerApp(_WindowBase):
         return label
 
     @staticmethod
-    def _fix_catalog_card_geometry(card):
+    def _fix_catalog_card_geometry(card, height=None):
         # Card contents use pack(), which otherwise overrides the configured width.
-        card.update_idletasks()
-        card.configure(width=CATALOG_CARD_WIDTH, height=card.winfo_reqheight())
+        if height is None:
+            card.update_idletasks()
+            height = card.winfo_reqheight()
+        card.configure(width=CATALOG_CARD_WIDTH, height=height)
         card.pack_propagate(False)
 
     @staticmethod
     def _add_not_for_sale_lock(parent):
-        icon = tk.Canvas(parent, width=32, height=32, background="#edf1f5", highlightthickness=0, bd=0)
+        icon = tk.Canvas(parent, width=32, height=32, background=parent.cget("background"), highlightthickness=0, bd=0)
         icon.place(relx=1.0, x=-6, y=6, anchor="ne")
         icon.create_oval(1, 1, 31, 31, fill="#334155", outline="#ffffff", width=1)
         icon.create_arc(9, 6, 23, 20, start=0, extent=180, style="arc", outline="#ffffff", width=2)
@@ -2788,8 +2840,8 @@ class BookLedgerApp(_WindowBase):
         if service.status != "error":
             self._mobile_service_error_logged = False
         variable.set(text)
-        theme = self.theme_style.theme_use() if hasattr(self, "theme_style") else ""
-        label.configure(foreground=status_color_for_theme(color, theme))
+        # The sidebar stays navy in every theme.
+        label.configure(foreground=status_color_for_theme(color, "bootstrap-dark"))
         self._mobile_indicator_last_connected = service.connected
 
     def _record_mobile_activity(self, event):

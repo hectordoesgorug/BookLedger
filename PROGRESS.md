@@ -1,8 +1,12 @@
 # Development and release status
 
-## v2.0.0 development - Catalog and Inventory visual refresh
+## v2.0.0 development - Desktop visual refinement
 
-The Catalog emphasizes each copy's cover, title, author, theme-compatible genre label, and active-record ordinal (`Copy X of Y`); price remains available in Inventory, details, sales, reports, and sorting. Ordinals are calculated from active copies attached to the same bibliographic record and stable local Copy IDs; search and filters do not alter the total, and Trash or pending storage operations are excluded. Inventory retains its native sortable Treeview, all columns and actions, prices, Copy IDs, and existing filters. No schema, migration, business-rule, Android, pairing, packaging, or release changes are part of this UI work. Automated verification and the remaining native appearance checks are recorded in [TEST_REPORT.md](TEST_REPORT.md).
+Dashboard, Catalog and Inventory now share navy navigation, teal primary actions and themed workspace surfaces. Dashboard shows six compact metrics and uses the Inventory table style for recent copies. Catalog groups sorting with filters, places the permanent Copy ID beside the ordinal and uses a compact genre badge. The preview area and empty space below cards follow the active theme.
+
+Local Windows review covered Clam, Flatly, Light and Dark at 96 DPI. Owner visual acceptance and higher physical DPI checks remain open.
+
+The Catalog emphasizes each copy's cover, title, author, theme-compatible genre label, and active-record ordinal (`Copy X of Y`); price remains available in Inventory, details, sales, reports, and sorting. Ordinals are calculated from active copies attached to the same bibliographic record and stable local Copy IDs; search and filters do not alter the total, and Trash or pending storage operations are excluded. Inventory retains its native sortable Treeview, all columns and actions, prices, Copy IDs, and existing filters. No schema, migration, business-rule, Android, pairing, packaging, or release changes are part of this UI work. Automated results and native review limitations are recorded in [TEST_REPORT.md](TEST_REPORT.md).
 
 The Phase 1 CI workflow and ttkbootstrap shell refresh remain in place. The latest published release remains v1.2.0; no application version has been changed.
 

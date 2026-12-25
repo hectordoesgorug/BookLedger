@@ -798,3 +798,29 @@ Both full runs passed all four Inventory cases, both Catalog grid and form size 
 The earlier eleven single-root failures and two empty previews did not recur together in the baseline selection. In a separate Python probe, raising `tk.TclError` immediately after the real `Style.__init__` left the default root alive. The next ttkbootstrap window rejected a second root, and a Pillow PhotoImage created without an explicit master belonged to the wrong interpreter. A label on a fresh Tk root rejected that image. The sidebar test now destroys only a newly registered bootstrap root on failed construction. Repeating the injection through the corrected test confirmed that the root and Style singleton cleared, the next shell test passed and a fresh label accepted its image. This demonstrates a test isolation failure path. The original intermittent Tcl file loading errors remain unexplained.
 
 The constrained cases simulate a change in client limits on Windows. Hosted Tk 9 verification of this correction remains pending.
+
+## v2.0.0 development - Dashboard, Catalog and Inventory refinement
+
+### Local Windows checks
+
+Commands ran in PowerShell from the repository root. The table uses `$python = "build/ci78-venv/Scripts/python.exe"`. Counts are per invocation.
+
+| Command | Result |
+| --- | --- |
+| `& $python -m pytest tests/test_app_callbacks.py tests/test_intake_ui.py tests/test_status_colors.py tests/test_genre_colors.py tests/test_catalog_card_text.py tests/test_catalog.py -q -ra --tb=line` | During refinement, 212 passed, 2 sidebar startup skips, 0 failed. |
+| `& $python -m pytest tests/test_app_callbacks.py -k "dashboard or configure_style or catalog_card_shows" -q --tb=short` | 5 passed, 1 skipped, 0 failed, 89 deselected. |
+| `& $python -m pytest tests/test_app_callbacks.py -k dashboard -q -rs --tb=short` | 1 passed, 94 deselected. |
+| `& $python -m pytest -q -ra --tb=line --junitxml=build/phase2b.xml` | 699 passed, 19 skipped, 1 failed. Windows aborted the connection in `test_unknown_endpoints_do_not_expose_transfer` (10053). Native capture overlapped this run. |
+| `& $python -m pytest tests/test_mobile_connection.py::test_unknown_endpoints_do_not_expose_transfer -q --tb=short` | 1 passed in isolation. |
+| `& $python -m pytest -q -ra --tb=line --junitxml=build/phase2b-solo.xml` | With capture closed, 701 passed, 18 skipped, 0 failed. |
+| `& $python -m compileall -q src tests`, `& $python -m pip check`, `build/phase1-tools/actionlint.exe .github/workflows/ci.yml`, `git diff --check` | Passed. |
+
+Both full runs skipped 17 provider tests because the fixture could not find `ttk/sizegrip.tcl`. Tcl/Tk startup also skipped two sidebar cases in the first run and one Clam case in the second. The constrained Inventory, Catalog and form checks ran. The socket abort remains unexplained. No mobile code or geometry fixture changed.
+
+### Native appearance
+
+On Windows with Python 3.14.6, Tk 8.6 and ttkbootstrap 2.2.3, a local disposable harness captured Dashboard, Inventory and Catalog before and after at 1280x830 and 1000x650. It switched between Clam, Flatly, Light and Dark through Settings in one session and checked the stored preference each time. Eight synthetic copies covered duplicate books, long text and all four statuses.
+
+The Catalog showed three columns at the larger size and two at the smaller size. Cards were 250 pixels wide with compact badges and readable copy details. Empty and single-result captures confirmed Dark workspace continuity. Inventory retained its horizontal scrollbar and visible selection. The six Dashboard values and four quick actions fit both captures. The local gallery contains 56 images, including eight additional filtered views.
+
+The display reported 96 DPI. Simulated Tk scaling and client limits do not establish physical high-DPI behavior. Higher Windows scaling, hosted CI and owner visual approval remain pending.
