@@ -2,6 +2,7 @@ import threading
 import tkinter as tk
 from tkinter import font as tkfont
 from tkinter import ttk
+from pathlib import Path
 from types import SimpleNamespace
 from PIL import Image, ImageDraw
 import pytest
@@ -457,9 +458,10 @@ def test_double_click_rejects_stale_tree_or_mismatched_selection():
     assert opened == []
 
 
-def test_physical_copy_label_uses_record_copy_number_not_internal_id():
-    assert BookLedgerApp._physical_copy_label({"copy_id": 41, "copy_number": 1}) == "Copy 1"
-    assert BookLedgerApp._physical_copy_label({"copy_id": 42, "copy_number": 2}) == "Copy 2"
+def test_physical_copy_label_uses_catalog_ordinal_and_full_record_count():
+    assert BookLedgerApp._physical_copy_label({"copy_id": 41, "display_copy_number": 1, "display_copy_count": 3}) == "Copy 1 of 3"
+    assert BookLedgerApp._physical_copy_label({"copy_id": 42, "display_copy_number": 2, "display_copy_count": 3}) == "Copy 2 of 3"
+    assert BookLedgerApp._physical_copy_label({"copy_id": 43, "copy_number": 4}) == "Copy 4"
 
 
 def test_inventory_rows_include_physical_copy_number():
@@ -982,7 +984,7 @@ def test_catalog_cards_keep_equal_text_and_overall_heights_for_long_values():
                 CATALOG_CARD_WIDTH - 40,
                 title_height,
             )
-            ttk.Label(card, text="Copy 1", foreground="#596579").pack(anchor="w", pady=(2, 0))
+            ttk.Label(card, text="Copy 1 of 3", foreground="#596579").pack(anchor="w", pady=(2, 0))
             author_label = BookLedgerApp._catalog_text_block(
                 card,
                 truncate_to_two_lines(author, CATALOG_CARD_WIDTH - 40, author_font.measure),
@@ -1014,6 +1016,172 @@ def test_catalog_cards_keep_equal_text_and_overall_heights_for_long_values():
         assert short[0].cget("height") == long[0].cget("height")
     except tk.TclError as exc:
         pytest.skip(f"Tk catalog-card geometry test requires complete Tcl/Tk: {exc}")
+    finally:
+        root.destroy()
+
+
+def test_catalog_card_shows_identity_hierarchy_and_no_price():
+    try:
+        root = tk.Tk()
+    except tk.TclError as exc:
+        pytest.skip(f"Tk catalog-card rendering requires a display: {exc}")
+    try:
+        cards = ttk.Frame(root)
+        cards.pack()
+        style = ttk.Style(root)
+        subject = root
+        subject.catalog_cards = cards
+        subject.catalog_canvas = cards
+        subject._catalog_images = []
+        subject._catalog_card_widgets = []
+        subject._catalog_grid_columns = 0
+        subject._catalog_thumbnail_indicator = BookLedgerApp._catalog_thumbnail_indicator
+        subject._catalog_two_line_height = BookLedgerApp._catalog_two_line_height
+        subject._catalog_text_block = BookLedgerApp._catalog_text_block
+        subject._fix_catalog_card_geometry = BookLedgerApp._fix_catalog_card_geometry
+        subject._physical_copy_label = BookLedgerApp._physical_copy_label
+        subject._load_catalog_thumbnail = lambda *_args: (_ for _ in ()).throw(OSError("missing test cover"))
+        subject._queue_catalog_layout = lambda *_args: None
+        subject.theme_style = style
+        subject.paths = SimpleNamespace(data=Path("."))
+        subject.open_copy_details = lambda *_args: None
+        subject.show_copy_context_menu = lambda *_args: None
+        row = {
+            "copy_id": 7,
+            "copy_code": "BL-000007",
+            "display_copy_number": 1,
+            "display_copy_count": 3,
+            "title": "The Brothers Karamazov",
+            "subtitle": None,
+            "author": "Fyodor Dostoevsky",
+            "genre": "Literary Fiction",
+            "photo_path": "missing.jpg",
+            "status": "Available",
+            "display_price_minor": 123456,
+        }
+        long_row = {
+            **row,
+            "copy_id": 8,
+            "copy_code": "BL-000008",
+            "display_copy_number": 2,
+            "title": "An exceptionally long title for a representative physical book record " * 2,
+            "author": "A very long author name containing several contributors and editors " * 2,
+            "genre": "Custom Genre With A Long Descriptive Name For This Book",
+        }
+        BookLedgerApp._render_catalog_cards(subject, [row, long_row])
+        for card in subject._catalog_card_widgets:
+            card.grid()
+        root.update_idletasks()
+
+        card = subject._catalog_card_widgets[0]
+        texts = []
+        widgets = []
+
+        def collect(widget):
+            widgets.append(widget)
+            if "text" in widget.keys() and widget.cget("text"):
+                texts.append(widget.cget("text"))
+            for child in widget.winfo_children():
+                collect(child)
+
+        collect(card)
+        assert texts[0] == "BL-000007"
+        assert any("The Brothers Karamazov" in text for text in texts)
+        assert any("Fyodor Dostoevsky" in text for text in texts)
+        assert any("Literary Fiction" in text for text in texts)
+        assert texts[-1] == "Copy 1 of 3"
+        assert not any("1234.56" in text or "Price" in text for text in texts)
+        genre_label = next(widget for widget in widgets if isinstance(widget, tk.Label) and "Literary Fiction" in widget.cget("text"))
+        assert genre_label.cget("background") != style.lookup("TFrame", "background")
+        assert card.winfo_width() == CATALOG_CARD_WIDTH
+        assert {item.winfo_width() for item in subject._catalog_card_widgets} == {CATALOG_CARD_WIDTH}
+        assert len({item.winfo_height() for item in subject._catalog_card_widgets}) == 1
+        long_labels = [widget.cget("text") for widget in subject._catalog_card_widgets[1].winfo_children() if isinstance(widget, tk.Label)]
+        assert any("Custom Genre" in label for label in long_labels)
+    finally:
+        root.destroy()
+
+
+def test_inventory_tree_keeps_all_columns_and_horizontal_scrollbar_reachable(resize_window):
+    try:
+        root = tk.Tk()
+    except tk.TclError as exc:
+        pytest.skip(f"Tk inventory geometry requires a display: {exc}")
+    try:
+        resize_window(root, 960, 700, "+0+0")
+        parent = ttk.Frame(root, padding=12)
+        parent.pack(fill="both", expand=True)
+        subject = SimpleNamespace(current_page="Inventory")
+        BookLedgerApp._make_tree(
+            subject,
+            parent,
+            columns=("code", "copy_number", "title", "author", "genre", "format", "condition", "location", "price", "status"),
+            headings=("Copy ID", "Copy #", "Title", "Author", "Genre", "Format", "Condition", "Location", "Price (PHP)", "Status"),
+        )
+        root.update_idletasks()
+
+        assert subject.tree["columns"] == ("code", "copy_number", "title", "author", "genre", "format", "condition", "location", "price", "status")
+        assert subject.tree.cget("style") == "Inventory.Treeview"
+        assert subject.tree.heading("code")["text"] == "Copy ID"
+        assert subject.tree.heading("price")["text"] == "Price (PHP)"
+        assert subject.tree_container.winfo_width() <= parent.winfo_width()
+        assert subject.tree.winfo_ismapped()
+        horizontal = subject.tree_container.grid_slaves(row=1, column=0)[0]
+        assert isinstance(horizontal, ttk.Scrollbar)
+        assert str(horizontal.cget("orient")) == "horizontal"
+        assert horizontal.winfo_ismapped()
+    finally:
+        root.destroy()
+
+
+def test_inventory_filter_toolbar_stays_inside_a_small_supported_workspace(resize_window):
+    try:
+        root = tk.Tk()
+    except tk.TclError as exc:
+        pytest.skip(f"Tk inventory toolbar geometry requires a display: {exc}")
+    try:
+        resize_window(root, 960, 700, "+0+0")
+        shell = ttk.Frame(root)
+        shell.pack(fill="both", expand=True)
+        sidebar = ttk.Frame(shell, width=210)
+        sidebar.pack(side="left", fill="y")
+        sidebar.pack_propagate(False)
+        workspace = ttk.Frame(shell, padding=(22, 18))
+        workspace.pack(side="left", fill="both", expand=True)
+        subject = SimpleNamespace(
+            workspace=workspace,
+            current_page="Inventory",
+            catalog=SimpleNamespace(
+                list_locations=lambda: ("Shelf A", "Shelf B"),
+                list_genres=lambda: ("Science", "General Knowledge", "Social Science"),
+            ),
+            theme_style=ttk.Style(root),
+            currency="PHP",
+            open_add_form=lambda: None,
+            open_selected_edit=lambda: None,
+            _clear_filters=lambda: None,
+            _catalog_action_button=lambda parent, **options: ttk.Button(parent, **options),
+            _make_tree=lambda parent, **options: BookLedgerApp._make_tree(subject, parent, **options),
+            _on_tree_double_click=lambda _event: None,
+            _on_inventory_right_click=lambda _event: None,
+            _sort_inventory=lambda _column: None,
+            _populate_catalog=lambda: None,
+        )
+        BookLedgerApp._configure_style(subject)
+        BookLedgerApp._build_catalog_page(subject, inventory=True)
+        root.update_idletasks()
+
+        assert sidebar.winfo_width() == 210
+        assert workspace.winfo_width() <= root.winfo_width() - sidebar.winfo_width()
+        toolbar = next(
+            child for child in workspace.winfo_children()
+            if isinstance(child, ttk.Frame) and child.cget("style") == "Toolbar.TFrame"
+        )
+        assert toolbar.winfo_width() <= workspace.winfo_width()
+        assert max(
+            child.winfo_x() + child.winfo_width() for child in toolbar.winfo_children()
+        ) <= toolbar.winfo_width()
+        assert subject.tree_container.winfo_width() <= workspace.winfo_width()
     finally:
         root.destroy()
 
@@ -1466,7 +1634,10 @@ def test_default_theme_prefers_clam_and_falls_back_to_available_theme():
     assert app_module.default_theme_name((), "") == ""
 
 
-@pytest.mark.parametrize("active_theme, native_theme", [("clam", True), ("flatly", False)])
+@pytest.mark.parametrize(
+    "active_theme, native_theme",
+    [("clam", True), ("flatly", False), ("bootstrap-light", False), ("bootstrap-dark", False)],
+)
 def test_configure_style_uses_the_matching_ttk_configure_call(
     active_theme, native_theme, monkeypatch
 ):
@@ -1502,9 +1673,16 @@ def test_configure_style_uses_the_matching_ttk_configure_call(
         "font": ("Segoe UI", 10),
         "borderwidth": 0,
     }
+    inventory_tree = next(options for _source, style_name, options in calls if style_name == "Inventory.Treeview")
+    assert inventory_tree == {"rowheight": 34, "font": ("Segoe UI", 10), "borderwidth": 0}
     assert any(style_name == "Banner.TButton" for _source, style_name, _options in calls)
     assert {source for source, _name, _options in maps} == {"native" if native_theme else "ttkbootstrap"}
-    assert {name for _source, name, _options in maps} == {"Sidebar.TButton", "SidebarActive.TButton", "Banner.TButton"}
+    assert {name for _source, name, _options in maps} == {"Sidebar.TButton", "SidebarActive.TButton", "Banner.TButton", "Inventory.Treeview"}
+    inventory_map = next(options for _source, style_name, options in maps if style_name == "Inventory.Treeview")
+    expected_selected = "#344f6d" if active_theme == "bootstrap-dark" else "#d4e5f5"
+    expected_text = "#edf3fa" if active_theme == "bootstrap-dark" else "#243447"
+    assert inventory_map["background"] == [("selected", expected_selected)]
+    assert inventory_map["foreground"] == [("selected", expected_text)]
     assert not {name for _source, name, _options in calls} & {"TButton", "TLabel", "TFrame", "TEntry"}
 
 

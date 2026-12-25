@@ -51,6 +51,7 @@ from bookledger.ui.poster_designer import PosterDesigner, create_poster_for_copy
 from bookledger.ui.provider_diagnostic import MetadataProviderTestDialog, MetadataProviderTestPanel
 from bookledger.ui.mobile_app_setup import MobileAppSetupPanel
 from bookledger.ui.catalog_text import catalog_display_title, combined_title, truncate_to_two_lines
+from bookledger.ui.genre_colors import genre_label_colors
 from bookledger.services.mobile_connection import MobileConnectionService
 from bookledger.services.mobile_incoming import MobileIncomingStore
 from bookledger.services.mobile_activity import MobileActivityStore
@@ -401,12 +402,17 @@ class BookLedgerApp(_WindowBase):
         border = "#607b99" if dark else "#8aa6c2"
 
         configure("Treeview", rowheight=30, font=("Segoe UI", 10), borderwidth=0)
+        configure("Inventory.Treeview", rowheight=34, font=("Segoe UI", 10), borderwidth=0)
+        map_style("Inventory.Treeview", background=[("selected", selected)], foreground=[("selected", foreground)])
         configure("Treeview.Heading", font=("Segoe UI", 10, "bold"), padding=8)
+        configure("Inventory.Treeview.Heading", font=("Segoe UI", 10, "bold"), padding=(8, 9))
         configure("Shell.TFrame", background=background)
         configure("Sidebar.TFrame", background=sidebar)
         configure("Workspace.TFrame", relief="solid", borderwidth=1)
         configure("Section.TLabelframe", borderwidth=1, relief="solid")
         configure("Section.TLabelframe.Label", foreground=foreground, font=("Segoe UI", 10, "bold"))
+        configure("Toolbar.TFrame", background=background, borderwidth=1, relief="solid")
+        configure("SectionHeading.TLabel", background=background, foreground=foreground, font=("Segoe UI", 12, "bold"))
         configure("PageTitle.TLabel", background=background, foreground=foreground, font=("Segoe UI", 22, "bold"))
         configure("Shell.TLabel", background=background, foreground=muted, font=("Segoe UI", 9))
         configure("Sidebar.TLabel", background=sidebar, foreground=muted, font=("Segoe UI", 9))
@@ -881,9 +887,13 @@ class BookLedgerApp(_WindowBase):
         self._catalog_inventory = inventory
         top = ttk.Frame(self.workspace)
         top.pack(fill="x", pady=(0, 12))
-        ttk.Label(top, text="Manage physical copies" if inventory else "Browse physical copies", foreground="#64748b").pack(side="left")
+        ttk.Label(
+            top,
+            text="Physical copy inventory" if inventory else "Your collection",
+            style="SectionHeading.TLabel",
+        ).pack(side="left")
         self._catalog_action_button(top, text="＋ Add Book", style="Primary.TButton", command=self.open_add_form).pack(side="right")
-        filters = ttk.Frame(self.workspace)
+        filters = ttk.Frame(self.workspace, padding=(10, 8), style="Toolbar.TFrame")
         filters.pack(fill="x", pady=(0, 12))
         self.genre_filter = tk.StringVar(value="All")
         self.condition_filter = tk.StringVar(value="All")
@@ -910,7 +920,7 @@ class BookLedgerApp(_WindowBase):
             self._inventory_status_tags = {}
             for status, color in INVENTORY_STATUS_COLORS.items():
                 tag = f"inventory_status_{status.casefold().replace(' ', '_')}"
-                self.tree.tag_configure(tag, foreground=color)
+                self.tree.tag_configure(tag, foreground=status_color_for_theme(color, self.theme_style.theme_use()))
                 self._inventory_status_tags[status] = tag
             self.tree.bind("<Double-1>", self._on_tree_double_click)
             self.tree.bind("<Button-3>", self._on_inventory_right_click)
@@ -941,8 +951,9 @@ class BookLedgerApp(_WindowBase):
         container = ttk.Frame(parent)
         self.tree_container = container
         container.pack(fill="both", expand=True)
-        self.tree = ttk.Treeview(container, columns=columns, show="headings", height=height, selectmode="browse")
-        widths = {"code": 110, "copy_number": 78, "title": 240, "author": 180, "genre": 130, "status": 115, "price": 110, "location": 130}
+        tree_style = "Inventory.Treeview" if getattr(self, "current_page", None) == "Inventory" else "Treeview"
+        self.tree = ttk.Treeview(container, columns=columns, show="headings", height=height, selectmode="browse", style=tree_style)
+        widths = {"code": 110, "copy_number": 74, "title": 210, "author": 160, "genre": 120, "format": 115, "condition": 110, "status": 115, "price": 110, "location": 120}
         for col, heading in zip(columns, headings):
             self.tree.heading(col, text=heading)
             self.tree.column(col, width=widths.get(col, 130), minwidth=75, stretch=True)
@@ -1057,8 +1068,9 @@ class BookLedgerApp(_WindowBase):
         self._catalog_grid_columns = 0
         if not hasattr(self, "_catalog_title_font"):
             self._catalog_title_font = tkfont.Font(
-                root=self, family="Segoe UI", size=10, weight="bold"
+                root=self, family="Segoe UI", size=12, weight="bold"
             )
+        self._catalog_genre_font = tkfont.Font(root=self, family="Segoe UI", size=9, weight="bold")
         author_font_spec = ttk.Style(self).lookup("TLabel", "font") or "TkDefaultFont"
         if getattr(self, "_catalog_author_font_spec", None) != author_font_spec:
             self._catalog_author_font_spec = author_font_spec
@@ -1102,7 +1114,6 @@ class BookLedgerApp(_WindowBase):
                 CATALOG_CARD_WIDTH - 40,
                 title_area_height,
             )
-            ttk.Label(card, text=self._physical_copy_label(row), foreground="#596579").pack(anchor="w", pady=(2, 0))
             author = truncate_to_two_lines(
                 row["author"], CATALOG_CARD_WIDTH - 40, self._catalog_author_font.measure
             )
@@ -1113,9 +1124,29 @@ class BookLedgerApp(_WindowBase):
                 CATALOG_CARD_WIDTH - 40,
                 author_area_height,
                 foreground="#64748b",
-                pady=(2, 5),
+                pady=(2, 3),
             )
-            ttk.Label(card, text=self.money(row["display_price_minor"]), font=("Segoe UI", 11, "bold")).pack(anchor="w")
+            genre_background, genre_foreground = genre_label_colors(
+                row.get("genre", ""), self.theme_style.theme_use()
+            )
+            genre_text = truncate_to_two_lines(
+                row.get("genre", ""), CATALOG_CARD_WIDTH - 54, self._catalog_genre_font.measure
+            ) or "Uncategorized"
+            genre = tk.Label(
+                card,
+                text=genre_text,
+                font=self._catalog_genre_font,
+                background=genre_background,
+                foreground=genre_foreground,
+                anchor="w",
+                justify="left",
+                wraplength=CATALOG_CARD_WIDTH - 54,
+                height=2,
+                padx=7,
+                pady=3,
+            )
+            genre.pack(fill="x", anchor="w", pady=(1, 2))
+            ttk.Label(card, text=self._physical_copy_label(row), foreground="#596579").pack(anchor="w", pady=(2, 0))
             def bind_card(widget, copy_id=row["copy_id"]):
                 widget.bind("<Double-Button-1>", lambda _event: self.open_copy_details(copy_id))
                 widget.bind("<Button-3>", lambda event: self.show_copy_context_menu(copy_id, event.x_root, event.y_root))
@@ -1221,6 +1252,8 @@ class BookLedgerApp(_WindowBase):
 
     @staticmethod
     def _physical_copy_label(row):
+        if "display_copy_number" in row and "display_copy_count" in row:
+            return f"Copy {row['display_copy_number']} of {row['display_copy_count']}"
         return f"Copy {row['copy_number']}"
 
     def _sort_catalog_rows(self, rows):

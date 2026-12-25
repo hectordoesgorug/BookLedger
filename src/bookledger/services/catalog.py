@@ -562,15 +562,23 @@ class CatalogService:
         condition: str = "All",
         location: str = "All",
     ) -> list[dict]:
-        sql = """SELECT c.id AS copy_id,c.copy_uuid,c.copy_code,c.copy_number,c.format,c.condition,c.location,c.photo_path,c.price_minor,
+        sql = """WITH eligible_copies AS (
+                     SELECT c.*,
+                            ROW_NUMBER() OVER (PARTITION BY c.book_id ORDER BY c.id) AS display_copy_number,
+                            COUNT(*) OVER (PARTITION BY c.book_id) AS display_copy_count
+                     FROM copies c
+                     WHERE NOT EXISTS (SELECT 1 FROM trash_entries t WHERE t.copy_id=c.id)
+                       AND NOT EXISTS (SELECT 1 FROM storage_operations o WHERE o.copy_id=c.id)
+                 )
+                 SELECT c.id AS copy_id,c.copy_uuid,c.copy_code,c.copy_number,
+                        c.display_copy_number,c.display_copy_count,c.format,c.condition,c.location,c.photo_path,c.price_minor,
                         c.price_minor AS display_price_minor,c.status,
                         b.id AS book_id,b.title,b.subtitle,b.author,b.isbn,b.genre,b.publisher,b.publication_year,b.edition,b.page_count,
                         b.book_details,b.book_details_original,b.book_details_shortened,b.srp_minor,
                         s.sale_date,b.metadata_source,b.metadata_status
-                 FROM copies c JOIN book_records b ON b.id=c.book_id
+                 FROM eligible_copies c JOIN book_records b ON b.id=c.book_id
                  LEFT JOIN sales s ON s.id=(SELECT MAX(s2.id) FROM sales s2 WHERE s2.copy_id=c.id)
-                 WHERE NOT EXISTS (SELECT 1 FROM trash_entries t WHERE t.copy_id=c.id)
-                   AND NOT EXISTS (SELECT 1 FROM storage_operations o WHERE o.copy_id=c.id)"""
+                 WHERE 1=1"""
         args: list = []
         if search.strip():
             q = f"%{search.strip()}%"
@@ -588,7 +596,7 @@ class CatalogService:
         if location != "All":
             sql += " AND c.location=?"
             args.append(location)
-        sql += " ORDER BY (c.status='Sold'), b.title COLLATE NOCASE, c.copy_number"
+        sql += " ORDER BY (c.status='Sold'), b.title COLLATE NOCASE, b.id, c.copy_number, c.id"
         with self.db.connect() as conn:
             return [dict(row) for row in conn.execute(sql, args).fetchall()]
 

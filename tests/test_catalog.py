@@ -11,6 +11,7 @@ from bookledger.config_store import AppConfigStore
 from bookledger.db.database import Database, SCHEMA
 from bookledger.services.backups import BackupService
 from bookledger.services.catalog import CatalogService, ValidationError
+from bookledger.services.lifecycle import CopyLifecycleService
 from bookledger.services import catalog as catalog_module
 from bookledger.services.isbn import isbn_check, normalize_isbn
 from bookledger.services.photos import PhotoService
@@ -192,6 +193,60 @@ def test_copy_numbers_start_independently_for_separate_bibliographic_records(set
 
     assert service.get_copy(first)["copy_number"] == 1
     assert service.get_copy(separate)["copy_number"] == 1
+
+
+def test_catalog_display_copy_number_uses_book_relationship_and_stable_copy_ids(setup):
+    _, _, _, service, payload, _ = setup
+    first = service.create_copy(payload)
+    record = service.duplicate_by_isbn(payload["isbn"])
+    second = service.create_copy(payload, existing_book_id=record["id"])
+    third = service.create_copy(payload, existing_book_id=record["id"])
+    separate = service.create_copy({**payload, "isbn": "9780140449136"})
+
+    rows = service.list_copies()
+    assert [(row["copy_id"], row["display_copy_number"], row["display_copy_count"]) for row in rows] == [
+        (first, 1, 3), (second, 2, 3), (third, 3, 3), (separate, 1, 1),
+    ]
+    reversed_rows = sorted(rows, key=lambda row: row["copy_id"], reverse=True)
+    assert [(row["copy_id"], row["display_copy_number"], row["display_copy_count"]) for row in reversed_rows] == [
+        (separate, 1, 1), (third, 3, 3), (second, 2, 3), (first, 1, 3),
+    ]
+
+    # Filtering or status selection must preserve the full record denominator.
+    service.change_status(second, "Sold")
+    assert [(row["copy_id"], row["display_copy_number"], row["display_copy_count"]) for row in service.list_copies(status="Sold")] == [
+        (second, 2, 3),
+    ]
+    assert [(row["copy_id"], row["display_copy_number"], row["display_copy_count"]) for row in service.list_copies(search=f"BL-{third:06d}")] == [
+        (third, 3, 3),
+    ]
+
+
+def test_catalog_display_copy_number_tracks_trash_restore_and_pending_storage(setup):
+    _, data, db, service, payload, _ = setup
+    first = service.create_copy(payload)
+    record = service.duplicate_by_isbn(payload["isbn"])
+    second = service.create_copy(payload, existing_book_id=record["id"])
+    third = service.create_copy(payload, existing_book_id=record["id"])
+    lifecycle = CopyLifecycleService(db, data)
+
+    lifecycle.trash_copy(first)
+    assert [(row["copy_id"], row["display_copy_number"], row["display_copy_count"]) for row in service.list_copies()] == [
+        (second, 1, 2), (third, 2, 2),
+    ]
+    lifecycle.restore_latest()
+    assert [(row["copy_id"], row["display_copy_number"], row["display_copy_count"]) for row in service.list_copies()] == [
+        (first, 1, 3), (second, 2, 3), (third, 3, 3),
+    ]
+
+    with db.connect() as conn:
+        conn.execute(
+            "INSERT INTO storage_operations(operation,copy_id,state) VALUES('install',?,'prepared')",
+            (second,),
+        )
+    assert [(row["copy_id"], row["display_copy_number"], row["display_copy_count"]) for row in service.list_copies()] == [
+        (first, 1, 2), (third, 2, 2),
+    ]
 
 
 def test_different_isbn_does_not_match_as_duplicate(setup):
