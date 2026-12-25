@@ -870,6 +870,13 @@ def test_catalog_grid_reflows_fixed_width_cards_when_width_changes():
         catalog_cards=Cards(),
     )
 
+    for width, columns in ((791, 2), (792, 3), (1056, 4)):
+        BookLedgerApp._layout_catalog_cards(subject, width)
+        assert subject._catalog_grid_columns == columns
+        assert [(card.positions[-1]["row"], card.positions[-1]["column"]) for card in subject._catalog_card_widgets] == [
+            divmod(index, columns) for index in range(5)
+        ]
+
     BookLedgerApp._layout_catalog_cards(subject, 700)
     assert [card.positions[-1]["column"] for card in subject._catalog_card_widgets] == [0, 1, 0, 1, 0]
     assert subject._catalog_grid_columns == 2
@@ -880,13 +887,16 @@ def test_catalog_grid_reflows_fixed_width_cards_when_width_changes():
     assert subject.catalog_cards.columns[1]["weight"] == 0
 
 
-def test_catalog_grid_renders_fixed_width_cards_left_aligned_at_responsive_sizes():
+@pytest.mark.parametrize("window_cap", [None, (1008, 700)], ids=["native-limits", "small-desktop"])
+def test_catalog_grid_renders_fixed_width_cards_left_aligned_at_responsive_sizes(resize_window, window_cap):
     try:
         root = tk.Tk()
     except tk.TclError as exc:
         pytest.skip(f"Tk widget geometry tests require a display: {exc}")
     try:
-        root.geometry("1000x650+0+0")
+        if window_cap:
+            root.maxsize(*(min(cap, limit) for cap, limit in zip(window_cap, root.maxsize())))
+        resize_window(root, 1000, 650, "+0+0")
         shell = ttk.Frame(root)
         shell.pack(fill="both", expand=True)
         sidebar = ttk.Frame(shell, width=210)
@@ -905,6 +915,7 @@ def test_catalog_grid_renders_fixed_width_cards_left_aligned_at_responsive_sizes
         BookLedgerApp._build_catalog_grid(subject, container)
         canvas = subject.catalog_canvas
         cards = subject.catalog_cards
+        scrollbar = next(child for child in container.winfo_children() if isinstance(child, ttk.Scrollbar))
         root.update()
         widgets = []
         for index in range(4):
@@ -918,25 +929,24 @@ def test_catalog_grid_renders_fixed_width_cards_left_aligned_at_responsive_sizes
         BookLedgerApp._layout_catalog_cards(subject, canvas.winfo_width())
         root.update()
 
-        assert subject._catalog_grid_columns == 2
-        assert cards.winfo_width() == canvas.winfo_width()
-        assert all(abs(card.winfo_width() - CATALOG_CARD_WIDTH) <= 1 for card in widgets)
-        assert widgets[0].winfo_x() < 20
-        assert widgets[1].winfo_x() > widgets[0].winfo_x()
-
-        root.geometry("740x520+0+0")
-        root.update()
-        assert subject._catalog_grid_columns == 1
-        assert cards.winfo_width() == canvas.winfo_width()
-        assert all(abs(card.winfo_width() - CATALOG_CARD_WIDTH) <= 1 for card in widgets)
-        assert widgets[0].winfo_x() < 20
-
-        root.geometry("1280x800+0+0")
-        root.update()
-        assert subject._catalog_grid_columns == 3
-        assert cards.winfo_width() == canvas.winfo_width()
-        assert all(abs(card.winfo_width() - CATALOG_CARD_WIDTH) <= 1 for card in widgets)
-        assert widgets[0].winfo_x() < 20
+        for width, height, desired_columns in ((1000, 650, 2), (740, 520, 1), (1280, 800, 3)):
+            actual_width, _ = resize_window(root, width, height, "+0+0")
+            cell_width = CATALOG_CARD_WIDTH + app_module.CATALOG_CARD_GAP
+            # The fixed sidebar, container padding and scrollbar consume the remaining width.
+            assert sidebar.winfo_width() == 210
+            expected_viewport = actual_width - 210 - 44 - scrollbar.winfo_width()
+            assert canvas.winfo_width() == expected_viewport
+            expected_columns = max(1, expected_viewport // cell_width)
+            if actual_width == width:
+                assert expected_columns == desired_columns
+            assert subject._catalog_grid_columns == expected_columns
+            assert cards.winfo_width() == canvas.winfo_width()
+            assert all(abs(card.winfo_width() - CATALOG_CARD_WIDTH) <= 1 for card in widgets)
+            for index, card in enumerate(widgets):
+                row, column = divmod(index, expected_columns)
+                assert (int(card.grid_info()["row"]), int(card.grid_info()["column"])) == (row, column)
+                assert abs(card.winfo_x() - (column * cell_width + app_module.CATALOG_CARD_GAP // 2)) <= 1
+            print(f"Catalog viewport={canvas.winfo_width()}, columns={expected_columns}")
     finally:
         root.destroy()
 

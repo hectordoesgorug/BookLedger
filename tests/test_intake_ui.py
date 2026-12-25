@@ -182,64 +182,29 @@ def test_short_fields_use_the_approved_two_column_form_layout(form):
     assert int(widget._errors["photo_path"].grid_info()["row"]) == int(photo_controls["row"]) + 1
 
 
-def test_form_minimum_size_keeps_scrollable_content_reachable(form):
+@pytest.mark.parametrize("window_cap", [None, (1008, 700)], ids=["native-limits", "small-desktop"])
+def test_form_minimum_size_keeps_scrollable_content_reachable(form, resize_window, window_cap):
     widget, root, _photo = form
+    assert widget.minsize() == (960, 700)
+    if window_cap:
+        widget.maxsize(*(min(cap, limit) for cap, limit in zip(window_cap, widget.maxsize())))
 
-    def resize(width, height):
-        # Windows may acknowledge a geometry request after update() returns.
-        configured = tk.BooleanVar(root)
-
-        def on_configure(event):
-            if event.widget is widget and (event.width, event.height) == (width, height):
-                configured.set(True)
-
-        binding = widget.bind("<Configure>", on_configure, add="+")
-        timeout = widget.after(2000, lambda: configured.set(True))
-        try:
-            widget.geometry(f"{width}x{height}")
-            if (widget.winfo_width(), widget.winfo_height()) != (width, height):
-                widget.wait_variable(configured)
-            root.update()
-            assert (widget.winfo_width(), widget.winfo_height()) == (width, height)
-        finally:
-            widget.after_cancel(timeout)
-            widget.unbind("<Configure>", binding)
-
+    # Establish the small owner before mapping its transient; resizing both can race on Windows.
+    root.geometry("400x300+0+0")
     root.deiconify()
+    resize_window(root, 400, 300, "+0+0")
     widget.deiconify()
     root.update()
     expected_height = max(700, max(widget.body.winfo_reqheight(), widget.right_panel.winfo_reqheight()) + 28)
-    resize(1120, expected_height)
-    default_size = (widget.winfo_width(), widget.winfo_height())
-    assert default_size == (1120, expected_height)
+    default_size = resize_window(widget, 1120, expected_height)
     assert widget.right_panel.grid_rowconfigure(0)["weight"] == 1
     assert widget.photo_preview.cget("text") == "No Photo Selected"
     assert widget.photo_preview.cget("anchor") == "center"
     default_preview_height = widget.photo_panel.winfo_height()
     assert widget.metadata_status_panel.winfo_y() + widget.metadata_status_panel.winfo_height() <= widget.right_panel.winfo_height()
 
-    parent_configured = tk.BooleanVar(root)
-    parent_wait = tk.BooleanVar(root)
-
-    def on_parent_configure(event):
-        if event.widget is root and (event.width, event.height) == (400, 300):
-            parent_configured.set(True)
-            parent_wait.set(True)
-
-    parent_binding = root.bind("<Configure>", on_parent_configure, add="+")
-    parent_timeout = root.after(2000, lambda: parent_wait.set(True))
-    root.geometry("400x300+0+0")
-    try:
-        if (root.winfo_width(), root.winfo_height()) != (400, 300) or not parent_configured.get():
-            root.wait_variable(parent_wait)
-    finally:
-        root.after_cancel(parent_timeout)
-        root.unbind("<Configure>", parent_binding)
-    assert parent_configured.get()
-    # Drain pending owner/transient geometry events before resizing the child.
-    root.update_idletasks()
-    root.update()
-    resize(960, 700)
+    minimum_size = resize_window(widget, 960, 700)
+    assert minimum_size == (960, 700)
     canvas = widget.body.master
     canvas.update_idletasks()
     body_height = widget.body.winfo_reqheight()
@@ -261,7 +226,10 @@ def test_form_minimum_size_keeps_scrollable_content_reachable(form):
     # Scrolling remains available at the minimum supported window size.
     assert int(widget.minsize()[1]) == 700
     minimum_preview_height = widget.photo_panel.winfo_height()
-    assert minimum_preview_height < default_preview_height
+    if default_size[1] > minimum_size[1]:
+        assert minimum_preview_height < default_preview_height
+    else:
+        assert minimum_preview_height == default_preview_height
     assert widget.photo_panel.winfo_ismapped()
     assert widget.metadata_status_panel.winfo_ismapped()
     assert widget.metadata_status_panel.winfo_y() + widget.metadata_status_panel.winfo_height() <= widget.right_panel.winfo_height()
@@ -271,15 +239,15 @@ def test_form_minimum_size_keeps_scrollable_content_reachable(form):
     assert canvas.canvasy(0) > 0
     assert widget.actions_panel.winfo_rooty() + widget.actions_panel.winfo_height() <= canvas.winfo_rooty() + canvas.winfo_height()
 
-    preview_heights = [minimum_preview_height]
+    preview_sizes = [(minimum_size[1], minimum_preview_height), (default_size[1], default_preview_height)]
     for width, height in ((1120, max(850, expected_height + 24)), (1400, max(900, expected_height + 74))):
-        resize(width, height)
+        _, actual_height = resize_window(widget, width, height)
         short_row = int(widget._widgets["genre"].grid_info()["row"])
         assert widget.body.grid_bbox(0, short_row, 1, 1)[2] == widget.body.grid_bbox(2, short_row, 1, 1)[2]
         input_widths = {widget._widgets[key].winfo_width() for key in short_keys}
         assert max(input_widths) - min(input_widths) <= 1
         assert all(widget._errors[key].winfo_width() == widget._widgets[key].winfo_width() for key in short_keys)
-        preview_heights.append(widget.photo_panel.winfo_height())
+        preview_sizes.append((actual_height, widget.photo_panel.winfo_height()))
         assert widget.photo_panel.winfo_ismapped()
         assert widget.photo_preview.winfo_ismapped()
         assert widget.metadata_status_panel.winfo_ismapped()
@@ -287,7 +255,13 @@ def test_form_minimum_size_keeps_scrollable_content_reachable(form):
         assert widget.metadata_status_panel.winfo_y() + widget.metadata_status_panel.winfo_height() <= widget.right_panel.winfo_height()
         assert all(button.winfo_ismapped() for button in (widget.save_button, widget.refresh_button, widget.clear_button, widget.cancel_button))
 
-    assert preview_heights[0] < default_preview_height < preview_heights[1] < preview_heights[2]
+    for (previous_height, previous_preview), (height, preview) in zip(preview_sizes, preview_sizes[1:]):
+        if height > previous_height:
+            assert preview > previous_preview
+        else:
+            assert height == previous_height
+            assert preview == previous_preview
+    print(f"Form height/preview height samples: {preview_sizes}")
 
 
 def test_edit_form_uses_the_same_two_column_layout(form):

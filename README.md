@@ -75,14 +75,15 @@ For Android development and release signing requirements, see the [Android guide
 
 ## Development checks
 
-The [CI workflow](.github/workflows/ci.yml) verifies pull requests targeting `main`, pushes to `main`, and manual runs. Its Windows job uses Python 3.14, installs the project in editable mode from `pyproject.toml`, and runs the complete pytest suite. The console reports passes, failures, and skips; a JUnit report is retained for seven days, including on failure. The separate Ubuntu job pins Flutter 3.50.0, resolves the committed lockfile, runs all Flutter tests, verifies Dart formatting, and analyzes source. Informational analyzer notices remain visible; warnings and errors fail the job.
+The [CI workflow](.github/workflows/ci.yml) verifies pull requests targeting `main`, pushes to `main`, and manual runs. Its Windows job uses Python 3.14 and installs the project in editable mode from `pyproject.toml` with the constraints in `requirements-windows-build.txt`. It runs the complete pytest suite and reports the Tk display geometry and dependency consistency. The JUnit report includes captured test diagnostics and is retained for seven days, including on failure. The separate Ubuntu job pins Flutter 3.50.0, resolves the committed lockfile, runs all Flutter tests, verifies Dart formatting, and analyzes source. Informational analyzer notices remain visible. Warnings and errors fail the job.
 
 For desktop checks, run from the repository root in PowerShell:
 
 ```powershell
 py -3.14 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
-.\.venv\Scripts\python.exe -m pytest -q -ra --junitxml=build/desktop-tests.xml
+.\.venv\Scripts\python.exe -m pip install -c requirements-windows-build.txt -e ".[dev]"
+.\.venv\Scripts\python.exe -m pip check
+.\.venv\Scripts\python.exe -m pytest -q -ra -o junit_logging=system-out --junitxml=build/desktop-tests.xml
 ```
 
 For companion checks, run from `mobile/` with Flutter 3.50.0:
