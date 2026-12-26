@@ -1982,7 +1982,7 @@ def test_configure_style_uses_the_matching_ttk_configure_call(
     assert {name for _source, name, _options in maps} == {
         "Sidebar.TButton", "SidebarActive.TButton", "Banner.TButton", "Inventory.Treeview",
         "Inventory.Treeview.Heading", "Library.TCombobox", "Search.TEntry",
-        "LibraryPrimary.TButton", "Library.TButton", "Dashboard.TButton", "Settings.TNotebook.Tab",
+        "LibraryPrimary.TButton", "Library.TButton", "Dashboard.TButton", "About.Dashboard.TButton", "Settings.TNotebook.Tab",
     }
     inventory_map = next(options for _source, style_name, options in maps if style_name == "Inventory.Treeview")
     expected_selected = "#344f6d" if active_theme == "bootstrap-dark" else "#d4e5f5"

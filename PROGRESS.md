@@ -12,7 +12,9 @@ Phase 3A extends the rounded native controls to Acquisitions, Sale History, Repo
 
 The main window starts with the sidebar expanded and targets a 1280 by 850 client area within the Windows work area. The chevron beside the page title toggles the sidebar for the current session. The compact view retains the app icon, navigation tooltips and connection indicator. Dashboard counters and acquisition labels use larger type. Dashboard and Catalog share rounded genre badges. The Catalog and Inventory filter panels have rounded borders and their native dropdown lists follow the active theme.
 
-Mobile App Setup reserves space for pairing feedback and includes Android setup steps. About groups the project, version, guide shortcuts and credits. Update expands release notes above the action buttons.
+Mobile App Setup reserves space for pairing feedback and pairs each of the five Android setup steps with a themed outline icon. About uses teal headings and includes four shortcuts into the ten-page guide. Settings opens page 5. The license and third-party notices open on GitHub in the default browser. Update expands release notes above the action buttons.
+
+The global search hint identifies title, author and permanent Copy ID searches. It appears only when the field is empty and unfocused. Changing pages or themes keeps the current query.
 
 Local Windows review covered Clam, Flatly, Light and Dark at 96 DPI. Owner visual acceptance and higher physical DPI checks remain open.
 

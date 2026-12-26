@@ -5,9 +5,10 @@ import time
 import tkinter as tk
 from tkinter import messagebox, ttk
 
-from PIL import ImageTk
+from PIL import Image, ImageTk
 import qrcode
 
+from bookledger.resources import render_svg_icon, resource_path
 from bookledger.ui.status_colors import ERROR_COLOR, SUCCESS_COLOR, WARNING_COLOR, status_color_for_theme
 from bookledger.services.mobile_connection import (
     MobileConnectionService,
@@ -111,11 +112,23 @@ class MobileAppSetupPanel(ttk.Frame):
             "enter the desktop IPv4 address, port and temporary pairing code, then tap Pair manually.",
             "Confirm the connection before using Single Entry or Bulk Entry to capture and send books.",
         )
+        steps = ttk.Frame(guide, style="Card.TFrame")
+        steps.pack(fill="x", pady=(3, 0))
+        steps.columnconfigure(1, weight=1)
+        self._step_icons = []
+        size = round(self.winfo_fpixels("1i") * 20 / 96)
+        for row, (name, instruction) in enumerate(zip(("phone", "wifi", "qr", "link", "check"), instructions, strict=True)):
+            icon = ttk.Label(steps, style="Card.TLabel")
+            icon.grid(row=row, column=0, sticky="n", padx=(0, 8), pady=2)
+            raster = render_svg_icon(resource_path("assets", f"setup-{name}.svg"),
+                                     frame_size=size, content_size=size - 2)
+            if raster is not None:
+                self._step_icons.append((icon, raster.getchannel("A")))
+            line = ttk.Label(steps, style="Detail.TLabel", text=f"{row + 1}.  {instruction}", wraplength=600)
+            line.grid(row=row, column=1, sticky="nw", pady=3)
+        self._style_steps()
+        steps.bind("<<ThemeChanged>>", self._style_steps)
         lines = []
-        for number, instruction in enumerate(instructions, 1):
-            line = ttk.Label(guide, style="Intake.TLabel", text=f"{number}.  {instruction}", wraplength=630)
-            line.pack(anchor="w", pady=2)
-            lines.append(line)
         ttk.Separator(guide).pack(fill="x", pady=6)
         for message in (
             "If Windows Firewall asks, allow BookLedger on Private networks. BookLedger does not change firewall rules.",
@@ -127,6 +140,8 @@ class MobileAppSetupPanel(ttk.Frame):
             lines.append(line)
 
         def fit_instructions(event):
+            for line in steps.grid_slaves(column=1):
+                line.configure(wraplength=max(260, event.width - size - 44))
             for line in lines:
                 line.configure(wraplength=max(300, event.width - 36))
 
@@ -135,6 +150,14 @@ class MobileAppSetupPanel(ttk.Frame):
         self.service.start()
         self.refresh_activity()
         self._refresh_after_id = self.after(250, self._refresh_view)
+
+    def _style_steps(self, _event=None):
+        color = ttk.Style(self).lookup("Metric.TLabel", "foreground") or "#00736f"
+        for label, mask in self._step_icons:
+            glyph = Image.new("RGBA", mask.size, color)
+            glyph.putalpha(mask)
+            label.image = ImageTk.PhotoImage(glyph, master=self)
+            label.configure(image=label.image)
 
     def _style_activity(self, _event=None):
         style = ttk.Style(self)

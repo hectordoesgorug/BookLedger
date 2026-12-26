@@ -473,7 +473,12 @@ class BookLedgerApp(_WindowBase):
                   foreground=[("disabled", self._muted), ("!disabled", foreground)],
                   bordercolor=[("focus", accent)])
         configure("Counter.TLabel", background=surface, foreground=foreground, font=("Segoe UI", 11, "bold"))
-        configure("Metric.TLabel", background=surface, foreground="#68ded1" if dark else "#00736f",
+        teal = "#68ded1" if dark else "#00736f"
+        configure("About.Dashboard.TButton", font=("Segoe UI", 9, "bold"), padding=(3, 3), foreground=teal)
+        map_style("About.Dashboard.TButton", foreground=[("disabled", self._muted),
+                                                        ("active", foreground), ("focus", foreground),
+                                                        ("!disabled", teal)])
+        configure("Metric.TLabel", background=surface, foreground=teal,
                   font=("Segoe UI", 21, "bold"))
         configure("Library.TCombobox", padding=(6, 7), fieldbackground=surface, foreground=foreground,
                   background=surface, arrowcolor=foreground, bordercolor=line, lightcolor=line, darkcolor=line)
@@ -664,9 +669,24 @@ class BookLedgerApp(_WindowBase):
         search_frame = ttk.Frame(header, style="Shell.TFrame")
         search_frame.pack(side="right")
         ttk.Label(search_frame, text="⌕", style="Shell.TLabel", font=("Segoe UI", 16)).pack(side="left", padx=(0, 5))
-        self.search_entry = ttk.Entry(search_frame, textvariable=self.global_search, width=30, style="Search.TEntry")
+        self.search_entry = ttk.Entry(search_frame, textvariable=self.global_search, width=35, style="Search.TEntry")
         self.search_entry.pack(side="left")
         self.search_entry.bind("<Return>", lambda _e: self.show_page("Catalog"))
+        # Keep the hint outside the StringVar used by search and filters.
+        hint = ttk.Label(self.search_entry, text="Search books (title, author, ID) . . .",
+                         style="Detail.TLabel", cursor="xterm", takefocus=False)
+
+        def update_hint(*_args):
+            if self.global_search.get() or self.search_entry.focus_get() == self.search_entry:
+                hint.place_forget()
+            else:
+                hint.place(x=9, rely=0.5, anchor="w")
+
+        hint.bind("<Button-1>", lambda _event: self.search_entry.focus_set())
+        self.search_entry.bind("<FocusIn>", lambda _event: hint.place_forget())
+        self.search_entry.bind("<FocusOut>", update_hint)
+        self.global_search.trace_add("write", update_hint)
+        update_hint()
         self.workspace = ttk.Frame(right, style="Workspace.TFrame", padding=(8, 0))
         status_row = ttk.Frame(right, style="Shell.TFrame", padding=(10, 0))
         status_row.pack(side="bottom", fill="x", pady=(12, 0))
@@ -678,9 +698,10 @@ class BookLedgerApp(_WindowBase):
         self._bind_status_color(self.status_var, self.status_label)
         self.workspace.pack(fill="both", expand=True)
 
-    def _open_github(self):
+    def _open_github(self, document=None):
+        url = f"{REPOSITORY_URL}/blob/main/{document}" if document else REPOSITORY_URL
         try:
-            opened = bool(webbrowser.open(REPOSITORY_URL, new=2))
+            opened = bool(webbrowser.open(url, new=2))
         except (OSError, webbrowser.Error):
             opened = False
         if not opened:
@@ -932,6 +953,7 @@ class BookLedgerApp(_WindowBase):
         style = ttk.Style(self.workspace)
         surface = style.lookup("Card.TFrame", "background")
         ink = style.lookup("Intake.TLabel", "foreground")
+        teal = style.lookup("Metric.TLabel", "foreground") or ink
         dark = style.theme_use() == "bootstrap-dark"
         project = ttk.Frame(self.workspace, style="LibraryPanel.TFrame", padding=14)
         project.pack(fill="x", pady=(0, 8))
@@ -946,27 +968,38 @@ class BookLedgerApp(_WindowBase):
 
         credits = ttk.Frame(self.workspace, style="LibraryPanel.TFrame", padding=(14, 10))
         credits.pack(fill="x", side="bottom", pady=(8, 0))
-        ttk.Label(credits, text="License and credits", style="Card.TLabel").pack(anchor="w")
-        ttk.Label(credits, style="Detail.TLabel", wraplength=660,
-                  text="Original source © 2026 hectordoesgorug · MIT License. Banner and app icon created with ChatGPT. "
-                       "See LICENSE and THIRD_PARTY_NOTICES.md for terms and third-party credits.").pack(anchor="w")
+        ttk.Label(credits, text="License and credits", style="Card.TLabel", foreground=teal).pack(anchor="w")
+        ttk.Label(credits, style="Detail.TLabel", text="Original source © 2026 hectordoesgorug · MIT License. "
+                  "See the license and third-party acknowledgments below.").pack(anchor="w")
+        links = ttk.Frame(credits, style="Card.TFrame")
+        links.pack(anchor="w", pady=(3, 0))
+        for title, document in (("LICENSE", "LICENSE"), ("THIRD PARTY NOTICES", "THIRD_PARTY_NOTICES.md")):
+            link = ttk.Label(links, text=title, style="Detail.TLabel", foreground=teal,
+                             font=("Segoe UI", 9, "underline"), cursor="hand2", takefocus=True)
+            link.pack(side="left", padx=(0, 16))
+            for event in ("<Button-1>", "<Return>", "<space>"):
+                link.bind(event, lambda _event, path=document: self._open_github(path))
+            link.bind("<FocusIn>", lambda e: e.widget.configure(relief="solid"))
+            link.bind("<FocusOut>", lambda e: e.widget.configure(relief="flat"))
 
         panel = ttk.Frame(self.workspace, style="LibraryPanel.TFrame", padding=14)
         panel.pack(fill="both", expand=True)
-        ttk.Label(panel, text="BookLedger User Guide", style="DashboardHeading.TLabel").pack(anchor="w")
+        ttk.Label(panel, text="BookLedger User Guide", style="DashboardHeading.TLabel", foreground=teal).pack(anchor="w")
         topics = ttk.Frame(panel, style="Card.TFrame")
         topics.pack(fill="x", pady=(8, 10))
-        for column, index in enumerate((1, 2, 3)):
-            name, title, _ = ABOUT_GUIDE_PAGES[index]
-            topics.columnconfigure(column, weight=1, uniform="topic")
-            ttk.Button(topics, text=title, compound="left", image=BookLedgerApp._about_icon(self, name),
-                       style="Dashboard.TButton", command=lambda i=index: self._show_about_manual_page(i)
-                       ).grid(row=0, column=column, sticky="ew", padx=3)
+        shortcuts = []
+        for index, title in enumerate(("Adding Books", "Catalog and Inventory", "Sales and Reports", "Settings"), 1):
+            name = ABOUT_GUIDE_PAGES[index][0]
+            shortcuts.append(ttk.Button(
+                topics, text=title, compound="left", image=BookLedgerApp._about_icon(self, name),
+                style="About.Dashboard.TButton", command=lambda i=index: self._show_about_manual_page(i),
+            ))
+        responsive_row(topics, shortcuts, (4, 2, 1))
         heading = ttk.Frame(panel, style="Card.TFrame")
         heading.pack(fill="x", pady=(0, 10))
         self.about_icon_label = ttk.Label(heading, style="Intake.TLabel")
         self.about_icon_label.pack(side="left", padx=(0, 10))
-        self.about_heading_label = ttk.Label(heading, style="DashboardHeading.TLabel")
+        self.about_heading_label = ttk.Label(heading, style="DashboardHeading.TLabel", foreground=teal)
         self.about_heading_label.pack(side="left", anchor="center")
         self.about_page_count = ttk.Label(heading, style="Detail.TLabel")
         self.about_page_count.pack(side="right", anchor="center")

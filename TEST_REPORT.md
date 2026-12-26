@@ -976,3 +976,25 @@ The local harness ran as `.venv/Scripts/python.exe -X utf8 build/review86.py bef
 At 96 DPI the window opened at 1280 by 850 with a 1000 by 650 minimum. Clam, Flatly, Light and Dark showed the complete Dashboard at the default size and retained scrolling at the minimum. Collapsing the sidebar recovered 146 pixels. The pairing cards kept equal heights through code expiry. At the default size they measured 404 pixels in Clam and 400 pixels in the other themes. The release-note area grew from 138 pixels to 528 at the default size and 289 at the minimum. Open Catalog and Inventory lists used dark surfaces and teal selection in Dark.
 
 The local gallery includes 60 matched pairs and 16 extra views of the compact sidebar and setup instructions. The review harness and screenshots remain outside version control. Physical higher-DPI displays, live device pairing, packaged updates, hosted CI for this diff and owner acceptance remain unverified.
+
+## Desktop setup, About and global search
+
+Local Windows checks ran from the repository root with the working changes over `b17026c`.
+
+| PowerShell command | Result |
+| --- | --- |
+| `.venv/Scripts/python.exe -m pytest -q -ra --tb=short --junitxml=build/focused86a.xml tests/test_main_pages.py tests/test_app_callbacks.py tests/test_catalog.py tests/test_resources.py tests/test_status_colors.py` | 202 passed, 2 skipped, 0 failed |
+| `.venv/Scripts/python.exe -m pytest -q -ra --tb=short --junitxml=build/desktop86a.xml` | 714 passed, 19 skipped, 1 failed |
+| `.venv/Scripts/python.exe -m pytest -q -rs tests/test_mobile_connection.py 'tests/test_app_callbacks.py::test_sidebar_footer_fits_with_all_navigation_buttons_at_minimum_window_size[1000x650+0+0-1.3333333333333333-clam]' 'tests/test_app_callbacks.py::test_sidebar_footer_fits_with_all_navigation_buttons_at_minimum_window_size[1000x650+0+0-1.3333333333333333-flatly]' 'tests/test_app_callbacks.py::test_catalog_grid_renders_fixed_width_cards_left_aligned_at_responsive_sizes[native-limits]'` | 19 passed, 1 skipped, 0 failed |
+| `.venv/Scripts/python.exe -m pytest -q -ra --tb=short --junitxml=build/desktop86a-check.xml` | 715 passed, 19 skipped, 0 failed |
+| `.venv/Scripts/python.exe -m pytest -q -rs 'tests/test_app_callbacks.py::test_sidebar_footer_fits_with_all_navigation_buttons_at_minimum_window_size[1000x650+0+0-1.3333333333333333-flatly]'` | 1 passed, 0 skipped, 0 failed |
+| `.venv/Scripts/python.exe -m pytest -q -rs 'tests/test_app_callbacks.py::test_sidebar_footer_fits_with_all_navigation_buttons_at_minimum_window_size[1000x650+0+0-1.3333333333333333-bootstrap-dark]'` | 1 passed, 0 skipped, 0 failed |
+| `.venv/Scripts/python.exe -m compileall -q src tests`, `.venv/Scripts/python.exe -m pip check`, `build/phase1-tools/actionlint.exe .github/workflows/ci.yml` and `git diff --check` | Passed |
+
+The first desktop run failed at tests/test_mobile_connection.py line 234. The connection handler writes HTTP 200 before recording the confirmation, so the immediate assertion can race the server. The mobile suite and second full run passed that case without changes to pairing or tests.
+
+Both desktop runs skipped 17 provider diagnostics. The fixture looks under Tcl’s `info library` directory for `ttk/sizegrip.tcl`. The file exists under the separate Tk library here. Tcl/Tk startup also skipped the Clam and Flatly sidebar cases in the focused run, Flatly and the native Catalog grid in the first desktop run, and Flatly and Dark sidebar cases in the second. The combined mobile and geometry check passed Clam and the grid but skipped Flatly. Flatly and Dark each passed alone.
+
+The four-theme application test checked the five aligned icons, pairing card geometry, security disclosures, teal headings, four shortcuts, all ten guide pages and Back/Next. Mouse and keyboard activation sent the expected license and notices URLs to a mocked browser. Ctrl+F, clicking the hint, Enter, clearing, changing pages and switching themes kept the hint separate from the query. Catalog already matches permanent IDs through `c.copy_code LIKE ?`.
+
+The local capture harness ran with `.venv/Scripts/python.exe -X utf8 build/review86a.py before` and `.venv/Scripts/python.exe -X utf8 build/review86a.py after` using disposable books and simulated pairing. At 96 DPI the 32 pairs cover Mobile App Setup, About, guide page 5 and a Copy ID search at 1280 by 850 and 1000 by 650 in Light, Dark, Clam and Flatly. The four shortcuts fit on one row at both sizes. The harness and gallery remain outside version control. Higher physical DPI, live phone pairing, browser launch, hosted CI and owner acceptance remain unverified.

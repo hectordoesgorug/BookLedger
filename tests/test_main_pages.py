@@ -82,6 +82,9 @@ def test_main_pages_at_constrained_size(tmp_path, monkeypatch, resize_window):
             {"genre": "History and literature " * 5, "copy_count": 12},
             {"genre": "Art", "copy_count": 3},
         ])
+        browser = Mock(return_value=True)
+        monkeypatch.setattr(desktop.webbrowser, "open", browser)
+        _check_global_search(app, monkeypatch)
         exported = Mock()
         monkeypatch.setattr(app, "export_apk", exported)
         for label, theme in desktop.THEME_OPTIONS:
@@ -89,10 +92,13 @@ def test_main_pages_at_constrained_size(tmp_path, monkeypatch, resize_window):
             app.theme_var.set(label)
             assert app._apply_theme_selection()
             app.update()
+            assert app.global_search.get() == app.search_entry.get() == "BL-000003"
+            assert not app.search_entry.winfo_children()[0].winfo_ismapped()
             notebook = app.settings_notebook
             assert len(notebook.tabs()) == 6
             mobile = app._mobile_app_setup_panel
             _check_pairing_geometry(app, mobile, service)
+            _check_steps(app, mobile)
             mobile.export_button.invoke()
             exported.assert_called_once_with()
             exported.reset_mock()
@@ -154,6 +160,7 @@ def test_main_pages_at_constrained_size(tmp_path, monkeypatch, resize_window):
 
             app.show_page("About")
             app.update()
+            _check_about(app, browser)
             assert app.about_text.tag_cget("body", "foreground") == app._foreground
             assert app.about_text.tag_cget("warning", "foreground") == status_color_for_theme(ERROR_COLOR, theme)
 
@@ -180,6 +187,99 @@ def test_main_pages_at_constrained_size(tmp_path, monkeypatch, resize_window):
             assert not errors
     finally:
         app._close_application()
+
+
+def _check_global_search(app, monkeypatch):
+    entry = app.search_entry
+    hint, = entry.winfo_children()
+    assert hint.cget("text") == "Search books (title, author, ID) . . ."
+    assert hint.winfo_ismapped() and hint.winfo_reqwidth() + 12 <= entry.winfo_width()
+    assert app.global_search.get() == entry.get() == ""
+    lookup = Mock(wraps=app.catalog.list_copies)
+    monkeypatch.setattr(app.catalog, "list_copies", lookup)
+    app.sidebar_toggle.focus_force()
+    app.update()
+    app.sidebar_toggle.event_generate("<Control-f>")
+    app.update()
+    assert app.focus_get() == entry
+    assert not hint.winfo_ismapped()
+    entry.event_generate("<Return>")
+    app.update()
+    assert app.current_page == "Catalog" and lookup.call_args.args[0] == ""
+    entry.insert(0, "BL-000003")
+    entry.event_generate("<Return>")
+    app.update()
+    assert lookup.call_args.args[0] == "BL-000003"
+    entry.delete(0, "end")
+    app.update()
+    assert not hint.winfo_ismapped()
+    app.sidebar_toggle.focus_force()
+    app.update()
+    assert hint.winfo_ismapped()
+    hint.event_generate("<Button-1>")
+    app.update()
+    assert app.focus_get() == entry and not hint.winfo_ismapped()
+    app.sidebar_toggle.focus_force()
+    app.update()
+    app.global_search.set("BL-000003")
+    app.update()
+    assert not hint.winfo_ismapped()
+    app._clear_filters()
+    app.update()
+    assert hint.winfo_ismapped() and lookup.call_args.args[0] == ""
+    app.global_search.set("BL-000003")
+
+
+def _check_steps(app, mobile):
+    assert len(mobile._step_icons) == 5
+    positions = set()
+    for row, (icon, _) in enumerate(mobile._step_icons):
+        assert icon.cget("image") and icon.winfo_ismapped()
+        line, = icon.master.grid_slaves(row=row, column=1)
+        assert line.cget("text").startswith(f"{row + 1}.")
+        assert line.cget("style") == "Detail.TLabel"
+        positions.add((icon.winfo_x(), line.winfo_x()))
+        assert line.winfo_width() >= line.winfo_reqwidth()
+    assert len(positions) == 1
+    guide = icon.master.master
+    notes = " ".join(w.cget("text") for w in guide.winfo_children() if isinstance(w, ttk.Label))
+    assert "Windows Firewall" in notes and "authenticated but unencrypted" in notes
+
+
+def _check_about(app, browser):
+    def descendants(widget):
+        for child in widget.winfo_children():
+            yield child
+            yield from descendants(child)
+
+    widgets = list(descendants(app.workspace))
+    labels = {w.cget("text"): w for w in widgets if isinstance(w, ttk.Label)}
+    text = " ".join(labels)
+    assert "© 2026 hectordoesgorug" in text and "MIT License" in text
+    assert "ChatGPT" not in text
+    teal = app.theme_style.lookup("Metric.TLabel", "foreground")
+    for title in ("License and credits", "BookLedger User Guide", app.about_heading_label.cget("text")):
+        assert str(labels[title].cget("foreground")) == teal
+    buttons = [w for w in widgets if isinstance(w, ttk.Button) and w.cget("style") == "About.Dashboard.TButton"]
+    assert [w.cget("text") for w in buttons] == ["Adding Books", "Catalog and Inventory", "Sales and Reports", "Settings"]
+    for index, button in enumerate(buttons, 1):
+        assert button.winfo_width() >= button.winfo_reqwidth()
+        assert app.theme_style.lookup(button.cget("style"), "foreground") == teal
+        button.invoke()
+        assert app.about_page_index == index
+        assert app.about_page_count.cget("text") == f"{index + 1} of 10"
+    assert app.about_heading_label.cget("text") == "Settings and customization"
+    app.about_back_button.invoke()
+    assert app.about_page_index == 3
+    app.about_next_button.invoke()
+    assert app.about_page_index == 4
+    for title, filename in (("LICENSE", "LICENSE"), ("THIRD PARTY NOTICES", "THIRD_PARTY_NOTICES.md")):
+        link = labels[title]
+        link.focus_force()
+        app.update()
+        link.event_generate("<Button-1>" if title == "LICENSE" else "<Return>")
+        browser.assert_called_once_with("https://github.com/hectordoesgorug/BookLedger/blob/main/" + filename, new=2)
+        browser.reset_mock()
 
 
 def _check_filter_popups(app):
