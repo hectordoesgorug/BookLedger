@@ -48,7 +48,7 @@ def build_dashboard(app):
     canvas.bind("<End>", lambda _event: canvas.yview_moveto(1))
 
     counts = app.catalog.counts()
-    rows, month, year = app.catalog.dashboard_additions()
+    rows, today, week, month, year = app.catalog.dashboard_additions()
     dpi = canvas.winfo_fpixels("1i")
     metrics = ttk.Frame(body, style="Workspace.TFrame")
     metrics.pack(fill="x", pady=(0, 8))
@@ -87,10 +87,11 @@ def build_dashboard(app):
 
     summary = section(body, "Acquisition summary", last=True)
     additions = [metric(summary, label, value, "Summary.TFrame", label_style="Counter.TLabel")
-                 for label, value in (("Added this month", month), ("Added this year", year))]
+                 for label, value in (("Added today", today), ("Added this week", week),
+                                      ("Added this month", month), ("Added this year", year))]
     body.update_idletasks()
     responsive_row(metrics, cards, (6, 3), minimum=round(128 * dpi / 96))
     responsive_row(actions, buttons, (4, 2, 1))
     if gallery:
         responsive_row(recent, gallery, (5, 4, 3, 2, 1), expand=False)
-    responsive_row(summary, additions, (2, 1))
+    responsive_row(summary, additions, (4, 2), minimum=round(176 * dpi / 96))

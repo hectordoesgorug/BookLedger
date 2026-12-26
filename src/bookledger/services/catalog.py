@@ -1,5 +1,5 @@
 from __future__ import annotations
-from datetime import date
+from datetime import date, timedelta
 import json
 import math
 from pathlib import Path
@@ -605,12 +605,17 @@ class CatalogService:
         with self.db.connect() as conn:
             return [dict(row) for row in conn.execute(sql, args).fetchall()]
 
-    def dashboard_additions(self, today: date | None = None) -> tuple[list[dict], int, int]:
-        """Newest five copies and local month/year counts from the full eligible set."""
+    def dashboard_additions(self, today: date | None = None) -> tuple[list[dict], int, int, int, int]:
+        """Newest five copies and local day/week/month/year counts from the full eligible set."""
         today = today or date.today()
+        monday = today - timedelta(days=today.weekday())
         sql = _ELIGIBLE_COPIES + """
             SELECT c.id AS copy_id, c.copy_code, c.photo_path, c.status,
                    c.display_copy_number, c.display_copy_count, b.title, b.subtitle, b.author, b.genre,
+                   COUNT(CASE WHEN date(c.created_at, 'localtime') = ? THEN 1 END)
+                       OVER () AS day_count,
+                   COUNT(CASE WHEN date(c.created_at, 'localtime') BETWEEN ? AND ? THEN 1 END)
+                       OVER () AS week_count,
                    COUNT(CASE WHEN strftime('%Y-%m', c.created_at, 'localtime') = ? THEN 1 END)
                        OVER () AS month_count,
                    COUNT(CASE WHEN strftime('%Y', c.created_at, 'localtime') = ? THEN 1 END)
@@ -619,10 +624,13 @@ class CatalogService:
             ORDER BY julianday(c.created_at) DESC, c.id DESC LIMIT 5
         """
         with self.db.connect() as conn:
-            rows = [dict(row) for row in conn.execute(sql, (today.strftime("%Y-%m"), today.strftime("%Y")))]
+            periods = (today.isoformat(), monday.isoformat(), (monday + timedelta(days=6)).isoformat(),
+                       today.strftime("%Y-%m"), today.strftime("%Y"))
+            rows = [dict(row) for row in conn.execute(sql, periods)]
         if not rows:
-            return [], 0, 0
-        return rows, rows[0]["month_count"], rows[0]["year_count"]
+            return [], 0, 0, 0, 0
+        counts = rows[0]
+        return rows, counts["day_count"], counts["week_count"], counts["month_count"], counts["year_count"]
 
     def list_sales(self) -> list[dict]:
         sql = """SELECT s.id AS sale_id,s.copy_id,c.copy_code,b.title,b.author,

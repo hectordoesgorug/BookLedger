@@ -84,7 +84,7 @@ class BookForm(tk.Toplevel):
         self._closing = False
 
         self.title("Edit Book" if existing else "Add Book")
-        self.geometry("1120x700")
+        self.geometry("960x700")
         self.minsize(960, 700)
         self.transient(parent)
         self.grab_set()
@@ -107,9 +107,6 @@ class BookForm(tk.Toplevel):
                 ).grid(row=1, column=0, columnspan=4, sticky="ew", pady=(8, 0))
         self._update_description_controls()
         self.update_idletasks()
-        # The canvas does not propagate the scrollable body's requested height.
-        content_height = max(self.body.winfo_reqheight(), self.right_panel.winfo_reqheight())
-        self.geometry(f"1120x{max(700, content_height + 28)}")
         self.protocol("WM_DELETE_WINDOW", self._close)
         self.bind("<Destroy>", self._on_destroy, add="+")
         self._ui_poll_id = self.after(40, self._poll_ui_queue)

@@ -5,6 +5,8 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 
 from PIL import Image, ImageTk
 
+from bookledger.ui.dialogs import theme_popup, wrap_to_width
+from bookledger.ui.pages import responsive_row
 from bookledger.services.posters import POSTER_FIELDS, PosterService, title_for_poster
 
 
@@ -179,22 +181,31 @@ class PosterDesigner(ttk.Frame):
         toolbar.grid(row=0, column=0, columnspan=3, sticky="ew", pady=(0, 8))
         actions = ttk.Frame(toolbar, style="Card.TFrame")
         actions.pack(fill="x")
-        ttk.Button(actions, style="Compact.Filter.Library.TButton", text="Upload Background", command=self.upload_background).pack(side="left", padx=(0, 6))
-        ttk.Button(actions, style="Compact.Filter.Library.TButton", text="Save as New Template", command=self.save_template).pack(side="left", padx=6)
-        ttk.Button(actions, style="Compact.Filter.Library.TButton", text="Discard Template", command=self.discard_template).pack(side="left", padx=6)
+        commands = [
+            ("Upload Background", self.upload_background, "Compact.Filter.Library.TButton"),
+            ("Save as New Template", self.save_template, "Intake.LibraryPrimary.TButton"),
+            ("Discard Template", self.discard_template, "Danger.Filter.Library.TButton"),
+        ]
         if self.on_open_folder:
-            ttk.Button(actions, style="Compact.Filter.Library.TButton", text="Open Poster Folder", command=self.on_open_folder).pack(side="left", padx=6)
+            commands.append(("Open Poster Folder", self.on_open_folder, "Compact.Filter.Library.TButton"))
+        buttons = [ttk.Button(actions, text=text, command=command, style=style)
+                   for text, command, style in commands]
+        responsive_row(actions, buttons, (len(buttons), 2, 1))
         selector = ttk.Frame(toolbar, style="Card.TFrame")
-        selector.pack(anchor="w", pady=(6, 0))
-        ttk.Label(selector, style="Intake.TLabel", text="Select Template").pack(side="left", padx=(6, 8))
+        selector.pack(fill="x", pady=(8, 0))
+        ttk.Label(selector, style="Dialog.TLabel", text="Select Template").pack(side="left", padx=(6, 8))
         self.template_choice = tk.StringVar()
         self.template_combo = ttk.Combobox(selector, style="Library.TCombobox", textvariable=self.template_choice, state="readonly", width=15)
-        self.template_combo.pack(side="left")
+        self.template_combo.pack(side="left", fill="x", expand=True, padx=(0, 4))
+        theme_popup(self.template_combo)
         self.template_combo.bind("<<ComboboxSelected>>", self._select_template)
 
-        fields = ttk.LabelFrame(self, style="Settings.TLabelframe", text="Add field", padding=4)
+        fields = ttk.Frame(self, style="LibraryPanel.TFrame", padding=8)
         fields.grid(row=1, column=0, sticky="nsw", padx=(0, 10))
-        palette_canvas = tk.Canvas(fields, width=178, highlightthickness=0)
+        ttk.Label(fields, text="Add field", style="Dialog.TLabel").pack(anchor="w", padx=4, pady=(0, 4))
+        style = ttk.Style(self)
+        palette_canvas = tk.Canvas(fields, width=178, highlightthickness=0,
+                                   background=style.lookup("Card.TFrame", "background"))
         palette_scrollbar = ttk.Scrollbar(fields, orient="vertical", command=palette_canvas.yview)
         palette = ttk.Frame(palette_canvas, style="Card.TFrame", padding=4)
         palette_window = palette_canvas.create_window((0, 0), window=palette, anchor="nw")
@@ -213,29 +224,32 @@ class PosterDesigner(ttk.Frame):
             button.bind("<ButtonRelease-1>", self._field_release)
         ttk.Label(palette, style="Intake.TLabel", text="Drag a field onto the canvas, or click to add it.", wraplength=150).pack(anchor="w", pady=(8, 0))
 
-        center = ttk.Frame(self, style="Card.TFrame")
+        center = ttk.Frame(self, style="LibraryPanel.TFrame", padding=6)
         center.grid(row=1, column=1, sticky="nsew")
         center.rowconfigure(0, weight=1)
         center.columnconfigure(0, weight=1)
-        self.canvas = tk.Canvas(center, background="#e6eaf0", highlightthickness=0, width=600, height=640)
+        self.canvas = tk.Canvas(center, background=style.lookup("Card.TFrame", "background"), highlightthickness=0, width=600, height=640)
         self.canvas.grid(row=0, column=0, sticky="nsew")
         self.canvas.bind("<Configure>", self._draw_scene)
         self.canvas.bind("<ButtonPress-1>", self._mouse_down)
         self.canvas.bind("<B1-Motion>", self._mouse_drag)
         self.canvas.bind("<ButtonRelease-1>", self._mouse_up)
 
-        tools = ttk.LabelFrame(self, style="Settings.TLabelframe", text="Selected element", padding=8)
+        tools = ttk.Frame(self, style="LibraryPanel.TFrame", padding=10)
         tools.grid(row=1, column=2, sticky="nse", padx=(10, 0))
+        ttk.Label(tools, style="Dialog.TLabel", text="Selected element").pack(anchor="w", pady=(0, 8))
         ttk.Label(tools, style="Intake.TLabel", text="Font size").pack(anchor="w")
         self.font_size = tk.StringVar(value="28")
-        self.font_spin = ttk.Spinbox(tools, from_=8, to=160, textvariable=self.font_size, width=8, command=self._font_changed)
-        self.font_spin.pack(anchor="w", pady=(2, 8))
+        self.font_spin = ttk.Spinbox(tools, style="Poster.TSpinbox", from_=8, to=160, textvariable=self.font_size, width=8, command=self._font_changed)
+        self.font_spin.pack(fill="x", pady=(2, 8))
         self.font_spin.bind("<Return>", lambda _event: self._font_changed())
         self.font_spin.bind("<FocusOut>", lambda _event: self._font_changed())
-        ttk.Button(tools, style="Compact.Filter.Library.TButton", text="Remove element", command=self.remove_selected).pack(fill="x")
+        ttk.Button(tools, style="Danger.Filter.Library.TButton", text="Remove element", command=self.remove_selected).pack(fill="x")
         ttk.Label(tools, style="Intake.TLabel", text="Drag a field to move it.\nDrag its lower-right handle to resize it.", wraplength=150).pack(anchor="w", pady=(10, 0))
         self.status = tk.StringVar(value="Choose a background to begin.")
-        ttk.Label(self, style="Shell.TLabel", textvariable=self.status, wraplength=740).grid(row=2, column=0, columnspan=3, sticky="ew", pady=(8, 0))
+        status = ttk.Label(self, style="Shell.TLabel", textvariable=self.status, wraplength=640)
+        status.grid(row=2, column=0, columnspan=3, sticky="ew", pady=(8, 0))
+        wrap_to_width(status)
 
     def reload_templates(self, prefer_id=None):
         self.templates = self.service.list_templates()

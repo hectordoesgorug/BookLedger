@@ -226,7 +226,8 @@ def test_form_minimum_size_keeps_scrollable_content_reachable(form, resize_windo
     widget.deiconify()
     root.update()
     expected_height = max(700, max(widget.body.winfo_reqheight(), widget.right_panel.winfo_reqheight()) + 28)
-    default_size = resize_window(widget, 1120, expected_height)
+    assert (widget.winfo_width(), widget.winfo_height()) == (960, 700)
+    default_size = resize_window(widget, 960, 700)
     assert widget.right_panel.grid_rowconfigure(0)["weight"] == 1
     assert widget.photo_preview.cget("text") == "No Photo Selected"
     assert widget.photo_preview.cget("anchor") == "center"
@@ -320,6 +321,7 @@ def test_edit_form_uses_the_same_two_column_layout(form):
     root.deiconify()
     edit.deiconify()
     root.update()
+    assert (edit.winfo_width(), edit.winfo_height()) == (960, 700)
     assert int(edit._field_labels["genre"].grid_info()["row"]) == int(edit._widgets["genre"].grid_info()["row"])
     assert int(edit._widgets["genre"].grid_info()["column"]) == 1
     assert int(edit._widgets["edition"].grid_info()["column"]) == 3

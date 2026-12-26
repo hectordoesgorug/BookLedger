@@ -9,6 +9,8 @@ from tkinter import ttk
 from bookledger.provider_registry import PROVIDER_REGISTRY
 from bookledger.resources import apply_application_icon
 from bookledger.services.metadata_contract import MetadataResult, failure_kind
+from bookledger.ui.dialogs import theme_popup, wrap_to_width
+from bookledger.ui.pages import scrolling_body
 from bookledger.ui.status_colors import ERROR_COLOR, NEUTRAL_COLOR, SUCCESS_COLOR, status_color_for_theme, status_message_color
 
 
@@ -124,7 +126,7 @@ class _MetadataProviderTestView:
 
     def _initialize_test_view(self, parent, *, google_books_api_key="", credentials=None, providers=None, embedded=False):
         self._embedded = embedded
-        self._status_theme = ttk.Style(parent).theme_use() if embedded else ""
+        self._status_theme = ttk.Style(parent).theme_use()
         self._providers = tuple(
             descriptor for descriptor in (providers if providers is not None else PROVIDER_REGISTRY)
         )
@@ -170,45 +172,54 @@ class _MetadataProviderTestView:
         return status_color_for_theme(color, self._status_theme)
 
     def _build(self):
-        frame = ttk.Frame(self, padding=2 if self._embedded else 16)
-        frame.pack(fill="both", expand=True)
+        if self._embedded:
+            self.configure(style="Card.TFrame")
+            frame = ttk.Frame(self, style="Card.TFrame")
+        else:
+            body = scrolling_body(self, getattr(self.master, "_mousewheel_router", None))
+            frame = ttk.Frame(body, style="LibraryPanel.TFrame", padding=12)
+            ttk.Label(frame, text="ISBN Lookup Test", style="Dialog.TLabel").grid(
+                row=0, column=0, columnspan=2, sticky="w", pady=(0, 6))
+        frame.pack(fill="both", expand=True, padx=0 if self._embedded else 8, pady=0 if self._embedded else 8)
         frame.columnconfigure(1, weight=1)
 
-        ttk.Label(frame, text="Provider").grid(row=0, column=0, sticky="w", padx=(0, 10), pady=4)
+        ttk.Label(frame, style="Intake.TLabel", text="Provider").grid(row=1, column=0, sticky="w", padx=(0, 10), pady=4)
         self.provider_combo = ttk.Combobox(
             frame,
             textvariable=self.provider_var,
             values=tuple(descriptor.name for descriptor in self._providers),
             state="readonly",
         )
-        self.provider_combo.grid(row=0, column=1, sticky="ew", pady=4)
+        self.provider_combo.grid(row=1, column=1, sticky="ew", pady=4)
         self.provider_combo.bind("<<ComboboxSelected>>", self._provider_changed)
 
-        ttk.Label(frame, text="ISBN").grid(row=1, column=0, sticky="w", padx=(0, 10), pady=4)
+        ttk.Label(frame, style="Intake.TLabel", text="ISBN").grid(row=2, column=0, sticky="w", padx=(0, 10), pady=4)
         self.isbn_entry = ttk.Entry(frame, textvariable=self.isbn_var)
-        self.isbn_entry.grid(row=1, column=1, sticky="ew", pady=4)
+        self.isbn_entry.grid(row=2, column=1, sticky="ew", pady=4)
         self.isbn_entry.bind("<KeyRelease>", lambda _event: self.validation_var.set(""))
 
-        self.validation_label = ttk.Label(frame, textvariable=self.validation_var, foreground=self._color(ERROR_COLOR))
-        self.validation_label.grid(row=2, column=0, columnspan=2, sticky="w", pady=(0, 4))
+        self.validation_label = ttk.Label(frame, style="Intake.TLabel", textvariable=self.validation_var, foreground=self._color(ERROR_COLOR))
+        self.validation_label.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(0, 4))
 
-        fields = ttk.LabelFrame(frame, text="Field Results", padding=(12, 8))
-        fields.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(6, 12))
+        fields = ttk.Frame(frame, style="Summary.TFrame", padding=(10, 6))
+        fields.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(0, 6))
         fields.columnconfigure(1, weight=1)
-        for row, (label, _field) in enumerate(FIELD_DEFINITIONS):
-            ttk.Label(fields, text=label).grid(row=row, column=0, sticky="w", padx=(0, 20), pady=2)
+        ttk.Label(fields, text="Field Results", style="Counter.TLabel").grid(
+            row=0, column=0, columnspan=2, sticky="w", pady=(0, 3))
+        for row, (label, _field) in enumerate(FIELD_DEFINITIONS, start=1):
+            ttk.Label(fields, style="Intake.TLabel", text=label).grid(row=row, column=0, sticky="w", padx=(0, 20), pady=1)
             status_var = tk.StringVar(value="—")
-            status_label = ttk.Label(fields, textvariable=status_var, foreground=self._color(FIELD_COLORS["—"]))
-            status_label.grid(row=row, column=1, sticky="w", pady=2)
+            status_label = ttk.Label(fields, style="Intake.TLabel", textvariable=status_var, foreground=self._color(FIELD_COLORS["—"]))
+            status_label.grid(row=row, column=1, sticky="e", pady=1)
             self._field_status_vars[label] = status_var
             self._field_status_labels[label] = status_label
 
-        summary = ttk.Frame(frame)
-        summary.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(0, 8))
+        summary = ttk.Frame(frame, style="Card.TFrame")
+        summary.grid(row=5, column=0, columnspan=2, sticky="ew", pady=(0, 4))
         summary.columnconfigure(1, weight=1)
-        ttk.Label(summary, text="Overall Status").grid(row=0, column=0, sticky="w", padx=(0, 10), pady=3)
-        self.overall_status_label = ttk.Label(summary, textvariable=self.overall_status_var)
-        self.overall_status_label.grid(row=0, column=1, sticky="w", pady=3)
+        ttk.Label(summary, style="Intake.TLabel", text="Overall Status").grid(row=0, column=0, sticky="w", padx=(0, 10), pady=3)
+        self.overall_status_label = ttk.Label(summary, style="Intake.TLabel", textvariable=self.overall_status_var)
+        self.overall_status_label.grid(row=0, column=1, sticky="ew", pady=3)
         self.overall_status_var.trace_add(
             "write",
             lambda *_args: self.overall_status_label.configure(
@@ -216,35 +227,30 @@ class _MetadataProviderTestView:
             ),
         )
         self.overall_status_label.configure(foreground=self._color(status_message_color(self.overall_status_var.get())))
-        ttk.Label(summary, text="Fetch Time").grid(row=1, column=0, sticky="w", padx=(0, 10), pady=3)
-        self.fetch_time_label = ttk.Label(summary, textvariable=self.fetch_time_var, foreground=self._color(NEUTRAL_COLOR))
+        ttk.Label(summary, style="Intake.TLabel", text="Fetch Time").grid(row=1, column=0, sticky="w", padx=(0, 10), pady=3)
+        self.fetch_time_label = ttk.Label(summary, style="Intake.TLabel", textvariable=self.fetch_time_var, foreground=self._color(NEUTRAL_COLOR))
         self.fetch_time_label.grid(row=1, column=1, sticky="w", pady=3)
 
-        controls = ttk.Frame(frame)
-        controls.grid(row=5, column=0, columnspan=2, sticky="ew", pady=(8, 0))
+        controls = ttk.Frame(frame, style="Card.TFrame")
+        controls.grid(row=6, column=0, columnspan=2, sticky="ew", pady=(2, 0))
         self.test_button = ttk.Button(controls, text="Test", command=self._start_test)
         self.test_button.pack(side="left")
         self.clear_button = ttk.Button(controls, text="Clear", command=self.clear)
         self.clear_button.pack(side="left", padx=(8, 0))
         self.close_button = None
-        if self._embedded:
-            self.configure(style="Card.TFrame")
-            self.validation_label.configure(wraplength=235)
-            self.overall_status_label.configure(wraplength=135)
-            self.bind("<<ThemeChanged>>", self._refresh_colors, add="+")
-            for group in (frame, summary, controls):
-                group.configure(style="Card.TFrame")
-            fields.configure(style="Settings.TLabelframe")
-            for group in (frame, summary, fields):
-                for child in group.winfo_children():
-                    if isinstance(child, ttk.Label):
-                        child.configure(style="Intake.TLabel")
-            self.provider_combo.configure(style="Library.TCombobox", width=15)
-            self.isbn_entry.configure(style="Search.TEntry", width=14)
-            self.test_button.configure(style="Intake.LibraryPrimary.TButton")
-            self.clear_button.configure(style="Filter.Library.TButton")
-        else:
-            self.close_button = ttk.Button(controls, text="Close", command=self._request_close)
+        self.validation_label.configure(wraplength=215)
+        self.overall_status_label.configure(wraplength=125)
+        wrap_to_width(self.validation_label)
+        wrap_to_width(self.overall_status_label)
+        self.bind("<<ThemeChanged>>", self._refresh_colors, add="+")
+        self.provider_combo.configure(style="Library.TCombobox", width=15)
+        theme_popup(self.provider_combo)
+        self.isbn_entry.configure(style="Search.TEntry", width=14)
+        self.test_button.configure(style="Intake.LibraryPrimary.TButton")
+        self.clear_button.configure(style="Filter.Library.TButton")
+        if not self._embedded:
+            self.close_button = ttk.Button(controls, text="Close", style="Filter.Library.TButton",
+                                           command=self._request_close)
             self.close_button.pack(side="right")
 
     def _block_enter_submission(self, _event=None):

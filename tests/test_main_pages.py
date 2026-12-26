@@ -9,9 +9,12 @@ import tkinter as tk
 from tkinter import ttk
 from unittest.mock import Mock
 
+from PIL import Image
+
 from bookledger import app as desktop
 from bookledger.paths import AppPaths
-from bookledger.ui.status_colors import ERROR_COLOR, status_color_for_theme
+from bookledger.ui.provider_diagnostic import MetadataProviderTestDialog, MetadataResult
+from bookledger.ui.status_colors import ERROR_COLOR, SUCCESS_COLOR, status_color_for_theme
 from bookledger.ui.updates import UpdatePage, UpdateResult
 
 
@@ -113,7 +116,7 @@ def test_main_pages_at_constrained_size(tmp_path, monkeypatch, resize_window):
                 tab = notebook.nametowidget(notebook.select())
                 assert tab.winfo_ismapped()
                 if i == 4:
-                    assert app.poster_designer.template_combo.winfo_ismapped()
+                    _check_poster(app)
                     continue
                 canvas = next(child for child in tab.winfo_children() if isinstance(child, tk.Canvas))
                 body, = canvas.winfo_children()
@@ -121,6 +124,8 @@ def test_main_pages_at_constrained_size(tmp_path, monkeypatch, resize_window):
                     theme, i, app.winfo_fpixels("1i"), canvas.winfo_width(), body.winfo_reqwidth(),
                     [w.winfo_reqwidth() for w in body.winfo_children()]
                 )
+                if i == 1:
+                    _check_diagnostics(app, theme)
                 if i == 5:
                     app.currency_selector.event_generate("<FocusIn>")
                     app.update()
@@ -338,6 +343,64 @@ def _check_about(app, browser):
         link.event_generate("<Button-1>" if title == "LICENSE" else "<Return>")
         browser.assert_called_once_with("https://github.com/hectordoesgorug/BookLedger/blob/main/" + filename, new=2)
         browser.reset_mock()
+
+
+def _check_diagnostics(app, theme):
+    dialog = MetadataProviderTestDialog(app)
+    dialog.geometry("420x500")
+    app.update()
+    try:
+        for panel in (app._provider_test_panel, dialog):
+            assert panel.provider_combo.cget("style") == "Library.TCombobox"
+            assert panel.isbn_entry.cget("style") == "Search.TEntry"
+            panel.test_button.invoke()
+            assert "Enter an ISBN" in panel.validation_var.get()
+            panel.isbn_var.set("9780140449136")
+            panel._set_busy(True)
+            assert panel.test_button.instate(["disabled"])
+            result = MetadataResult("Retrieved", {"title": "Sample"})
+            panel._finish_result(panel._operation_id, panel._providers[0], result, 3.5)
+            assert panel._field_status_vars["Title"].get() == "OK"
+            assert str(panel._field_status_labels["Title"].cget("foreground")) == status_color_for_theme(SUCCESS_COLOR, theme)
+            assert panel.fetch_time_var.get() == "3.50 seconds"
+            assert str(panel.fetch_time_label.cget("foreground")) == status_color_for_theme(ERROR_COLOR, theme)
+            assert panel.provider_combo.instate(["readonly", "!disabled"])
+            panel.clear_button.invoke()
+            assert panel.isbn_var.get() == ""
+        dialog.validation_var.set("Long diagnostic message " * 30)
+        app.update()
+        canvas = next(child for child in dialog.winfo_children() if isinstance(child, tk.Canvas))
+        assert canvas.yview()[1] < 1
+        canvas.yview_moveto(1)
+        app.update()
+        assert dialog.close_button.winfo_rooty() + dialog.close_button.winfo_height() <= canvas.winfo_rooty() + canvas.winfo_height()
+    finally:
+        dialog.destroy()
+        # Settle focus restoration before the Settings scroll assertions.
+        app.update()
+
+
+def _check_poster(app):
+    designer = app.poster_designer
+    assert designer.template_combo.winfo_ismapped()
+    assert designer.font_spin.winfo_ismapped()
+    assert designer.font_spin.cget("style") == "Poster.TSpinbox"
+    canvas = designer.canvas
+    assert canvas.winfo_width() > 100 and canvas.winfo_height() > 100
+    designer.background = Image.new("RGB", (600, 750), "white")
+    designer._append_element("Title")
+    item, = designer.elements
+    assert designer._scene_geometry()[0] == (600, 750)
+    for tag, keys in (("element-0", ("x", "y")), ("resize-handle", ("w", "h"))):
+        left, top, right, bottom = canvas.bbox(tag)
+        x, y = (left + right) // 2, (top + bottom) // 2
+        old = [item[key] for key in keys]
+        canvas.event_generate("<Motion>", x=x, y=y)
+        canvas.event_generate("<ButtonPress-1>", x=x, y=y)
+        canvas.event_generate("<B1-Motion>", x=x + 10, y=y + 10)
+        canvas.event_generate("<ButtonRelease-1>", x=x + 10, y=y + 10)
+        assert all(item[key] > value for key, value in zip(keys, old))
+        assert designer._drag is None
 
 
 def _check_filter_popups(app):

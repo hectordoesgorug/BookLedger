@@ -516,6 +516,10 @@ class BookLedgerApp(_WindowBase):
                   font=("Segoe UI", 11, "bold"))
         configure("Settings.TCheckbutton", background=surface, foreground=foreground)
         configure("Report.Filter.Library.TButton", font=("Segoe UI", 10, "bold"))
+        configure("Poster.TSpinbox", fieldbackground=surface, foreground=foreground, arrowcolor=foreground,
+                  background=surface, bordercolor=border, padding=5, selectbackground="#00766e",
+                  selectforeground="white", insertcolor=foreground)
+        map_style("Poster.TSpinbox", bordercolor=[("focus", accent)])
         configure("Compact.Filter.Library.TButton", padding=(6, 5), font=("Segoe UI", 9))
         configure("Primary.TButton", padding=(12, 8), font=("Segoe UI", 10, "bold"))
         error = status_color_for_theme(ERROR_COLOR, style.theme_use())
@@ -2075,8 +2079,9 @@ class BookLedgerApp(_WindowBase):
         for name in ("ISBNdb", "WorldCat", "Goodreads"):
             ttk.Label(planned, style="Intake.TLabel", text=f"{name} — planned; not integrated.", wraplength=360).pack(anchor="w", pady=2)
 
-        diagnostic = ttk.LabelFrame(parent, text="ISBN Lookup Test", padding=10, style="Settings.TLabelframe")
+        diagnostic = ttk.Frame(parent, padding=12, style="LibraryPanel.TFrame")
         diagnostic.grid(row=0, column=1, rowspan=2, sticky="nsew")
+        ttk.Label(diagnostic, text="ISBN Lookup Test", style="Dialog.TLabel").pack(anchor="w", pady=(0, 4))
         ttk.Label(
             diagnostic, style="Intake.TLabel",
             text="Test one provider's metadata retrieval capability to diagnose missing metadata or provider failures.",

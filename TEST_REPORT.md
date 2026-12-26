@@ -1081,3 +1081,33 @@ The local harness used a disposable library, simulated service responses and syn
 - Clam, Flatly, Light and Dark each showed Add and Edit opening at 1120 by 700, down from 1120 by 882. Validation was exercised at 960 by 700. Portrait, tall and landscape previews at 1120 by 880 retained the complete image with Metadata Status below it.
 - Dashboard, Catalog and Inventory captures show the open native menu in Light and Dark. Windows retained a light border and embossed disabled text in Dark. Active colors were checked through Tk options. Native hover rendering remains unverified.
 - `.venv/Scripts/python.exe -X utf8 build/dpi88a.py dpi` found no horizontal overflow at 960 by 700 in Dark at Tk scaling 1.33, 1.67 and 2.0. Changing Tk scaling after startup can reuse cached fonts. Physical high DPI, hosted CI for these edits and owner acceptance remain outstanding.
+
+## Compact intake, Dashboard additions, Poster Setup and ISBN diagnostics
+
+Windows PowerShell from the repository root. The Dashboard tests cover local midnight, Sunday to Monday, leap day, a week spanning two months, duplicate copies, Sold copies, Trash, restoration and pending storage. They check four columns and two rows of two at different workspace widths. Form tests measure the initial 960 by 700 client size, validation, scrolling, proportional previews and enlargement.
+
+The constrained application test exercises all four themes. It moves and resizes a poster element using canvas events. In both diagnostic views it checks empty ISBN validation, busy controls, a simulated partial response, semantic colors, a slow fetch and clearing. The minimum-size dialog also scrolls to Close with a long message.
+
+| Command | Result |
+| --- | --- |
+| `.venv/Scripts/python.exe -m pytest -q -ra --tb=short tests/test_intake_ui.py tests/test_app_callbacks.py tests/test_catalog.py -k "form or dashboard or photo_preview"` | 21 passed, 1 skipped, 197 deselected |
+| `.venv/Scripts/python.exe -m pytest -q -rs --tb=short tests/test_app_callbacks.py::test_dashboard_metrics_actions_and_recent_gallery` | 1 passed separately after the Dashboard startup skip |
+| `.venv/Scripts/python.exe -m pytest -q -ra --tb=short --junitxml=build/focused89.xml tests/test_main_pages.py tests/test_catalog.py tests/test_intake_ui.py tests/test_posters.py tests/test_poster_status_transitions.py tests/test_provider_diagnostic.py tests/test_app_callbacks.py::test_dashboard_metrics_actions_and_recent_gallery` | 157 passed, 18 skipped, 1 failed. Focus restoration after closing the new test dialog moved the Settings scroll position. |
+| `$env:BOOKLEDGER_PAGE_TEST_CHILD='1'; .venv/Scripts/python.exe -m pytest -q --tb=short tests/test_main_pages.py` | 1 passed after processing pending events after dialog teardown, with the original scroll assertions intact |
+| `.venv/Scripts/python.exe -m pytest -q --tb=short tests/test_app_callbacks.py::test_configure_style_uses_the_matching_ttk_configure_call` | 4 failed before adding the poster spinbox to the expected style map, then 4 passed with additional color assertions |
+| `.venv/Scripts/python.exe -m pytest -q -ra --tb=short --junitxml=build/desktop89.xml` | 714 passed, 19 skipped, 4 failed at the style map |
+| `.venv/Scripts/python.exe -m pytest -q -ra --tb=short --junitxml=build/desktopfinal89.xml` | 719 passed, 18 skipped, 0 failed, 25 warnings |
+| `.venv/Scripts/python.exe -m pytest -q -rs --tb=short 'tests/test_app_callbacks.py::test_sidebar_footer_fits_with_all_navigation_buttons_at_minimum_window_size[1000x650+0+0-1.3333333333333333-clam]'` | 1 passed |
+| `.venv/Scripts/python.exe -m pytest -q -rs --tb=short 'tests/test_app_callbacks.py::test_sidebar_footer_fits_with_all_navigation_buttons_at_minimum_window_size[1000x650+0+0-1.3333333333333333-flatly]'` | 1 passed |
+| `.venv/Scripts/python.exe -m pytest -q -rs --tb=short 'tests/test_app_callbacks.py::test_sidebar_footer_fits_with_all_navigation_buttons_at_minimum_window_size[1000x650+0+0-1.3333333333333333-bootstrap-light]'` | 1 passed |
+| `.venv/Scripts/python.exe -m compileall -q src tests`, `.venv/Scripts/python.exe -m pip check`, `build/phase1-tools/actionlint.exe .github/workflows/ci.yml` and `git diff --check` | Passed |
+
+The focused run and both full runs each skipped 17 provider diagnostic cases because the existing fixture checks the Tcl library directory for `ttk/sizegrip.tcl`. These remain unverified. The other skips were Tk startup failures affecting Dashboard in the focused run, the Flatly and Light sidebar cases in the first full run and the Clam sidebar case in the final run. Each passed separately. The four-theme application test passed in both full runs.
+
+### Windows visual and export checks
+
+Local harness commands used disposable data and simulated responses. The harnesses, screenshots and comparison archive are outside version control.
+
+- `.venv/Scripts/python.exe -X utf8 build/review89.py before` and `.venv/Scripts/python.exe -X utf8 build/review89.py after` captured Add, Edit, Dashboard, Poster Setup at two widths, Metadata Sources and the standalone ISBN test in Clam, Flatly, Light and Dark. Native captures used 96 DPI. The form client width changed from 1120 to 960 at height 700. The main window enforced its 1000-pixel minimum during the compact poster check.
+- `.venv/Scripts/python.exe -X utf8 build/gallery89.py` verified 28 changed image pairs and ZIP integrity. The same 600 by 750 background, title, photograph and price produced byte-identical 1080 by 1350 PNG exports. The initial harness hit the long-title safeguard and supplied a shortened title for both exports.
+- `.venv/Scripts/python.exe -X utf8 build/dpi89.py dpi` checked the Dark Add form with validation at Tk scaling 1.33, 1.67 and 2.0. No horizontal overflow was reported. Scaling an existing Tk process may reuse cached fonts. Physical high DPI, live provider responses, hosted CI for these changes and owner acceptance remain unverified.

@@ -1199,7 +1199,7 @@ def test_dashboard_metrics_actions_and_recent_gallery(resize_window, tmp_path):
                      display_copy_count=9, status="Available", title="Same book", author="A. Writer",
                      photo_path="missing.png", genre="Fiction", display_price_minor=56789)
                 for i in range(9, 4, -1)]
-        root.catalog = SimpleNamespace(counts=lambda: counts, dashboard_additions=lambda: (rows, 4, 12))
+        root.catalog = SimpleNamespace(counts=lambda: counts, dashboard_additions=lambda: (rows, 1, 3, 4, 12))
         clicked = []
         root.open_add_form = lambda: clicked.append("add")
         root.show_page = clicked.append
@@ -1233,8 +1233,10 @@ def test_dashboard_metrics_actions_and_recent_gallery(resize_window, tmp_path):
             assert clicked == ["add", "Catalog", "folder", "backup"]
             gallery = recent.winfo_children()[1]
             assert gallery.grid_size() == (5, 1)
-            assert [card.winfo_children()[1].cget("text")
-                    for card in summary.winfo_children()[1].winfo_children()] == ["4", "12"]
+            additions = summary.winfo_children()[1]
+            assert additions.grid_size() == (4, 1)
+            assert [tuple(w.cget("text") for w in card.winfo_children()) for card in additions.winfo_children()] == [
+                ("Added today", "1"), ("Added this week", "3"), ("Added this month", "4"), ("Added this year", "12")]
             for row, card in zip(rows, gallery.winfo_children(), strict=True):
                 footer = card.winfo_children()[-1]
                 assert [w.cget("text") for w in footer.winfo_children()] == [
@@ -1256,7 +1258,8 @@ def test_dashboard_metrics_actions_and_recent_gallery(resize_window, tmp_path):
             root.update()
             assert cards.grid_size() == (3, 2)
             assert gallery.grid_size() == (3, 2)
-            for group in (cards.winfo_children(), buttons, gallery.winfo_children()):
+            assert additions.grid_size() == (2, 2)
+            for group in (cards.winfo_children(), buttons, gallery.winfo_children(), additions.winfo_children()):
                 widths = [w.winfo_width() for w in group]
                 assert max(widths) - min(widths) <= 1
                 assert all(w.winfo_x() + w.winfo_width() <= w.master.winfo_width() for w in group)
@@ -1990,7 +1993,7 @@ def test_configure_style_uses_the_matching_ttk_configure_call(
     assert any(style_name == "Banner.TButton" for _source, style_name, _options in calls)
     assert {source for source, _name, _options in maps} == {"native" if native_theme else "ttkbootstrap"}
     assert {name for _source, name, _options in maps} == {
-        "Dialog.TEntry", "Danger.Filter.Library.TButton",
+        "Dialog.TEntry", "Danger.Filter.Library.TButton", "Poster.TSpinbox",
         "Sidebar.TButton", "SidebarActive.TButton", "Banner.TButton", "Inventory.Treeview",
         "Inventory.Treeview.Heading", "Library.TCombobox", "Search.TEntry",
         "LibraryPrimary.TButton", "Library.TButton", "Dashboard.TButton", "About.Dashboard.TButton", "Settings.TNotebook.Tab",
@@ -1998,6 +2001,9 @@ def test_configure_style_uses_the_matching_ttk_configure_call(
     inventory_map = next(options for _source, style_name, options in maps if style_name == "Inventory.Treeview")
     expected_selected = "#344f6d" if active_theme == "bootstrap-dark" else "#d4e5f5"
     expected_text = "#edf3fa" if active_theme == "bootstrap-dark" else "#243447"
+    spin = next(options for _, name, options in calls if name == "Poster.TSpinbox")
+    assert spin["fieldbackground"] == surface
+    assert spin["foreground"] == spin["arrowcolor"] == expected_text
     assert inventory_map["background"] == [("selected", expected_selected)]
     assert inventory_map["foreground"] == [("selected", expected_text)]
     assert not {name for _source, name, _options in calls} & {"TButton", "TLabel", "TFrame", "TEntry"}
