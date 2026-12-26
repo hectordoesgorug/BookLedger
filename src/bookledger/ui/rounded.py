@@ -39,11 +39,14 @@ def configure_rounded_styles(style, *, page, surface, line, border, accent):
             layout["children"] = children
         ttk.Style.layout(style, name, [(element, layout)])
 
-    for name, radius in (("CatalogCard.TFrame", 8), ("LibraryPanel.TFrame", 10)):
-        ttk.Style.configure(style, name, background=page, borderwidth=0)
-        install(name, radius, page, [("", (surface, line))])
+    for name, radius, outside in (
+        ("CatalogCard.TFrame", 8, page), ("LibraryPanel.TFrame", 10, page),
+        ("Recent.TFrame", 8, surface), ("Summary.TFrame", 10, surface),
+    ):
+        ttk.Style.configure(style, name, background=outside, borderwidth=0)
+        install(name, radius, outside, [("", (surface, line))])
 
-    for name, outside in (("Library.TButton", page), ("LibraryPrimary.TButton", page),
+    for name, outside in (("Dashboard.TButton", surface), ("Library.TButton", page), ("LibraryPrimary.TButton", page),
                           ("Filter.Library.TButton", surface), ("Intake.LibraryPrimary.TButton", surface)):
         states = []
         for state in ("", "disabled", "pressed", "focus", "active"):

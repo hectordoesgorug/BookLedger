@@ -20,6 +20,7 @@ from PIL import Image, ImageOps, ImageTk
 from bookledger import __version__
 from bookledger.ui.updates import UpdatePage
 from bookledger.ui.rounded import configure_rounded_styles
+from bookledger.ui.dashboard import build_dashboard
 from bookledger.services.updates import REPOSITORY_URL
 from bookledger.config import APP_NAME, BOOK_CONDITIONS, COPY_STATUSES
 from bookledger.db.database import Database
@@ -423,6 +424,13 @@ class BookLedgerApp(_WindowBase):
         configure("Detail.TLabel", background=surface, foreground=self._muted, font=("Segoe UI", 9))
         configure("CopyDetail.TLabel", background=surface, foreground=self._muted, font=("Segoe UI", 8))
         configure("Intake.TLabel", background=surface, foreground=foreground, font=("Segoe UI", 10))
+        configure("DashboardHeading.TLabel", background=surface, foreground=foreground, font=("Segoe UI", 13, "bold"))
+        configure("Dashboard.TButton", padding=(8, 8), background=surface, foreground=foreground,
+                  bordercolor="#68ded1" if dark else "#00766e", font=("Segoe UI", 10, "bold"))
+        map_style("Dashboard.TButton", background=[("disabled", background), ("pressed", selected),
+                                                  ("active", hover), ("focus", selected)],
+                  foreground=[("disabled", self._muted), ("!disabled", foreground)],
+                  bordercolor=[("focus", accent)])
         configure("Metric.TLabel", background=surface, foreground="#68ded1" if dark else "#00736f",
                   font=("Segoe UI", 21, "bold"))
         configure("Library.TCombobox", padding=(6, 7), fieldbackground=surface, foreground=foreground,
@@ -901,32 +909,7 @@ class BookLedgerApp(_WindowBase):
         self.show_page(self.current_page)
 
     def _build_dashboard(self):
-        counts = self.catalog.counts()
-        cards = ttk.Frame(self.workspace, style="Workspace.TFrame")
-        cards.pack(fill="x", pady=(0, 6))
-        metrics = [("Total Copies", counts.get("Total copies", 0)), ("Distinct Titles", counts.get("Distinct Titles", 0)), ("Available", counts.get("Available", 0)), ("Listed", counts.get("Listed", 0)), ("Not for Sale", counts.get("Not for Sale", 0)), ("Sold", counts.get("Sold", 0))]
-        for idx, (label, value) in enumerate(metrics):
-            card = ttk.Frame(cards, style="LibraryPanel.TFrame", padding=11)
-            card.grid(row=idx // 3, column=idx % 3, sticky="nsew",
-                      padx=((0, 6), (3, 3), (6, 0))[idx % 3], pady=(0, 10))
-            ttk.Label(card, text=label, style="Card.TLabel").pack(anchor="w")
-            ttk.Label(card, text=str(value), style="Metric.TLabel").pack(anchor="w")
-            cards.grid_columnconfigure(idx % 3, weight=1, uniform="metrics")
-        ttk.Label(self.workspace, text="Quick actions", style="SectionHeading.TLabel").pack(anchor="w", pady=(0, 6))
-        actions = ttk.Frame(self.workspace, style="Workspace.TFrame")
-        actions.pack(fill="x", pady=(0, 18))
-        self._catalog_action_button(actions, text="＋  Add a book", style="LibraryPrimary.TButton", command=self.open_add_form).pack(side="left", padx=(0, 8))
-        ttk.Button(actions, style="Library.TButton", text="Open catalog", command=lambda: self.show_page("Catalog")).pack(side="left", padx=8)
-        ttk.Button(actions, style="Library.TButton", text="Open Poster Folder", command=self._open_poster_folder).pack(side="left", padx=8)
-        ttk.Button(actions, style="Library.TButton", text="Back up now", command=self.create_backup).pack(side="left", padx=8)
-        ttk.Label(self.workspace, text="Recently added copies", style="SectionHeading.TLabel").pack(anchor="w", pady=(0, 6))
-        recent = ttk.Frame(self.workspace, style="Workspace.TFrame")
-        recent.pack(fill="both", expand=True)
-        self._make_tree(recent, columns=("code", "title", "author", "status", "price"), headings=("Copy ID", "Title", "Author", "Status", "Price"), height=8)
-        rows = self.catalog.list_copies()
-        for row in sorted(rows, key=lambda r: r["copy_id"], reverse=True)[:8]:
-            self.tree.insert("", "end", iid=str(row["copy_id"]), values=(row["copy_code"], row["title"], row["author"], row["status"], self.money(row["display_price_minor"])))
-        self.tree.bind("<Double-1>", self._on_tree_double_click)
+        build_dashboard(self)
 
     def _build_catalog_page(self, inventory=False):
         self._catalog_inventory = inventory
@@ -997,7 +980,7 @@ class BookLedgerApp(_WindowBase):
         container = ttk.Frame(parent)
         self.tree_container = container
         container.pack(fill="both", expand=True)
-        tree_style = "Inventory.Treeview" if getattr(self, "current_page", None) in ("Inventory", "Dashboard") else "Treeview"
+        tree_style = "Inventory.Treeview" if getattr(self, "current_page", None) == "Inventory" else "Treeview"
         self.tree = ttk.Treeview(container, columns=columns, show="headings", height=height, selectmode="browse", style=tree_style)
         widths = {"code": 110, "copy_number": 74, "title": 210, "author": 160, "genre": 120, "format": 115, "condition": 110, "status": 115, "price": 110, "location": 120}
         for col, heading in zip(columns, headings):
@@ -1118,11 +1101,18 @@ class BookLedgerApp(_WindowBase):
     def _render_catalog_cards(self, rows):
         for child in self.catalog_cards.winfo_children():
             child.destroy()
-        self._catalog_images = []
         self._catalog_card_widgets = []
         self._catalog_grid_columns = 0
         self._catalog_sizes = BookLedgerApp._catalog_dimensions(self.catalog_canvas.winfo_fpixels("1i"))
-        card_width, _, preview = self._catalog_sizes
+        self._catalog_card_widgets, self._catalog_images = self._build_copy_cards(
+            self.catalog_cards, rows, self._catalog_sizes
+        )
+        self._queue_catalog_layout(self.catalog_canvas)
+
+    def _build_copy_cards(self, parent, rows, sizes, style="CatalogCard.TFrame"):
+        """Build equal-height physical-copy cards independently of the page layout."""
+        cards, images = [], []
+        card_width, _, preview = sizes
         text_width = preview[0] - 4
         if not hasattr(self, "_catalog_title_font"):
             self._catalog_title_font = tkfont.Font(
@@ -1131,14 +1121,14 @@ class BookLedgerApp(_WindowBase):
             self._catalog_genre_font = tkfont.Font(root=self, family="Segoe UI", size=8, weight="bold")
             self._catalog_author_font = tkfont.Font(root=self, family="Segoe UI", size=9)
         title_area_height = self._catalog_two_line_height(
-            self.catalog_cards, self._catalog_title_font, text_width
+            parent, self._catalog_title_font, text_width
         )
         author_area_height = self._catalog_two_line_height(
-            self.catalog_cards, self._catalog_author_font, text_width
+            parent, self._catalog_author_font, text_width
         )
         for row in rows:
-            card = ttk.Frame(self.catalog_cards, style="CatalogCard.TFrame", padding=(card_width - preview[0]) // 2)
-            self._catalog_card_widgets.append(card)
+            card = ttk.Frame(parent, style=style, padding=(card_width - preview[0]) // 2)
+            cards.append(card)
             art = tk.Frame(card, width=preview[0], height=preview[1], background=self._preview)
             art.pack(pady=(0, 6))
             art.pack_propagate(False)
@@ -1147,7 +1137,7 @@ class BookLedgerApp(_WindowBase):
                 photo_path = self.paths.data / photo_path
             try:
                 photo = ImageTk.PhotoImage(self._load_catalog_thumbnail(photo_path, row["status"], preview), master=art)
-                self._catalog_images.append(photo)
+                images.append(photo)
                 tk.Label(art, image=photo, bd=0, padx=0, pady=0, highlightthickness=0).place(x=0, y=0)
             except (OSError, tk.TclError):
                 tk.Label(art, text="Photo Unavailable", background=self._preview, foreground=self._muted).place(relx=0.5, rely=0.5, anchor="center")
@@ -1216,12 +1206,12 @@ class BookLedgerApp(_WindowBase):
                 for child in widget.winfo_children():
                     bind_card(child, copy_id)
             bind_card(card)
-        if self._catalog_card_widgets:
-            self.catalog_cards.update_idletasks()
-            height = max(card.winfo_reqheight() for card in self._catalog_card_widgets)
-            for card in self._catalog_card_widgets:
+        if cards:
+            parent.update_idletasks()
+            height = max(card.winfo_reqheight() for card in cards)
+            for card in cards:
                 self._fix_catalog_card_geometry(card, height, card_width)
-        self._queue_catalog_layout(self.catalog_canvas)
+        return cards, images
 
     @staticmethod
     def _catalog_two_line_height(parent, font, wraplength):

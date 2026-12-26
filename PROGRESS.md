@@ -2,7 +2,7 @@
 
 ## v2.0.0 development - Desktop visual refinement
 
-Dashboard, Catalog and Inventory now share navy navigation, teal primary actions and themed workspace surfaces. Dashboard shows six compact metrics and uses the Inventory table style for recent copies. Catalog groups sorting with filters, places the permanent Copy ID beside the ordinal and uses a compact genre badge. The preview area and empty space below cards follow the active theme.
+Dashboard, Catalog and Inventory now share navy navigation, teal primary actions and themed workspace surfaces. Dashboard shows the six existing counters in one row or two rows of three. The four quick actions sit above a gallery of the five most recently added physical copies. The acquisition summary counts eligible copies added in the current local month and year. A single scroll area keeps the summary reachable on smaller displays. Catalog groups sorting with filters, places the permanent Copy ID beside the ordinal and uses a compact genre badge. The preview area and empty space below cards follow the active theme.
 
 At 96 DPI, Catalog cards are 190 pixels wide with 166 by 249 pixel portrait previews and 12 pixels between cards. The grid uses the available canvas width after the scrollbar. Catalog thumbnails use a centered crop to fill the preview while preserving the photo's proportions. Stored photos, forms, Details and posters are unchanged. Long copy labels can stack above the permanent ID.
 

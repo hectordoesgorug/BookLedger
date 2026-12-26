@@ -19,6 +19,18 @@ SALE_VOID_REASONS = (
     "Test",
 )
 
+# Number copies before any search, status filter or Dashboard limit.
+_ELIGIBLE_COPIES = """
+    WITH eligible_copies AS (
+        SELECT c.*,
+               ROW_NUMBER() OVER (PARTITION BY c.book_id ORDER BY c.id) AS display_copy_number,
+               COUNT(*) OVER (PARTITION BY c.book_id) AS display_copy_count
+        FROM copies c
+        WHERE NOT EXISTS (SELECT 1 FROM trash_entries t WHERE t.copy_id=c.id)
+          AND NOT EXISTS (SELECT 1 FROM storage_operations o WHERE o.copy_id=c.id)
+    )
+"""
+
 _CONFIGURABLE_LISTS = {
     "genre": ("genre_options", "book_records", "genre", APPROVED_GENRES),
     "format": ("format_options", "copies", "format", DEFAULT_FORMATS),
@@ -562,14 +574,7 @@ class CatalogService:
         condition: str = "All",
         location: str = "All",
     ) -> list[dict]:
-        sql = """WITH eligible_copies AS (
-                     SELECT c.*,
-                            ROW_NUMBER() OVER (PARTITION BY c.book_id ORDER BY c.id) AS display_copy_number,
-                            COUNT(*) OVER (PARTITION BY c.book_id) AS display_copy_count
-                     FROM copies c
-                     WHERE NOT EXISTS (SELECT 1 FROM trash_entries t WHERE t.copy_id=c.id)
-                       AND NOT EXISTS (SELECT 1 FROM storage_operations o WHERE o.copy_id=c.id)
-                 )
+        sql = _ELIGIBLE_COPIES + """
                  SELECT c.id AS copy_id,c.copy_uuid,c.copy_code,c.copy_number,
                         c.display_copy_number,c.display_copy_count,c.format,c.condition,c.location,c.photo_path,c.price_minor,
                         c.price_minor AS display_price_minor,c.status,
@@ -599,6 +604,25 @@ class CatalogService:
         sql += " ORDER BY (c.status='Sold'), b.title COLLATE NOCASE, b.id, c.copy_number, c.id"
         with self.db.connect() as conn:
             return [dict(row) for row in conn.execute(sql, args).fetchall()]
+
+    def dashboard_additions(self, today: date | None = None) -> tuple[list[dict], int, int]:
+        """Newest five copies and local month/year counts from the full eligible set."""
+        today = today or date.today()
+        sql = _ELIGIBLE_COPIES + """
+            SELECT c.id AS copy_id, c.copy_code, c.photo_path, c.status,
+                   c.display_copy_number, c.display_copy_count, b.title, b.subtitle, b.author, b.genre,
+                   COUNT(CASE WHEN strftime('%Y-%m', c.created_at, 'localtime') = ? THEN 1 END)
+                       OVER () AS month_count,
+                   COUNT(CASE WHEN strftime('%Y', c.created_at, 'localtime') = ? THEN 1 END)
+                       OVER () AS year_count
+            FROM eligible_copies c JOIN book_records b ON b.id=c.book_id
+            ORDER BY julianday(c.created_at) DESC, c.id DESC LIMIT 5
+        """
+        with self.db.connect() as conn:
+            rows = [dict(row) for row in conn.execute(sql, (today.strftime("%Y-%m"), today.strftime("%Y")))]
+        if not rows:
+            return [], 0, 0
+        return rows, rows[0]["month_count"], rows[0]["year_count"]
 
     def list_sales(self) -> list[dict]:
         sql = """SELECT s.id AS sale_id,s.copy_id,c.copy_code,b.title,b.author,

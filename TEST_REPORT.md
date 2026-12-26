@@ -897,3 +897,34 @@ The local disposable harness ran as `.venv/Scripts/python.exe build/review83.py 
 - Nominal corner radii were 10 pixels for statistics and intake panels, 8 for Catalog cards and 6 for buttons and filter controls. The initial single-pixel tile center was slow to paint. The final styles reuse wider tiles per theme and scale. The Tk image list stayed unchanged during scrolling.
 - The review exercised active-session theme changes, checked saved preferences and inspected focus, active, pressed, disabled and selected states. The Down key opened the native combobox list in every theme.
 - Physical Windows scaling above 96 DPI remains unverified. Simulated Tk scaling covered the Catalog geometry at 96 and 144 DPI. Owner visual acceptance and hosted verification of the local changes remain pending.
+
+## Dashboard gallery and acquisition summary
+
+[CI run 8](https://github.com/hectordoesgorug/BookLedger/actions/runs/51873416425) passed for the starting commit `33edf05`. Verification of the Dashboard changes was local.
+
+### Windows desktop regression checks
+
+Commands ran in PowerShell from the repository root.
+
+| Command | Result |
+| --- | --- |
+| `.venv/Scripts/python.exe -m pytest tests/test_catalog.py tests/test_app_callbacks.py -k "dashboard or catalog_card or catalog_grid or configure_style or rounded" -q -ra --tb=short --junitxml=build/focused84.xml` | 14 passed, 1 skipped, 0 failed, 171 deselected. The simulated 144 DPI Catalog case could not start Tcl and passed in the full run. |
+| `.venv/Scripts/python.exe -m pytest -q -ra --tb=short --junitxml=build/desktop84.xml` | 715 passed, 18 skipped, 0 failed. The provider fixture lacked `ttk/sizegrip.tcl` for 17 tests. One Clam sidebar case skipped during Tcl startup. |
+| `.venv/Scripts/python.exe -m pytest tests/test_app_callbacks.py -k "sidebar_footer and clam and 1000x650" -q -rs` | The skipped Clam sidebar case passed in isolation. |
+| `.venv/Scripts/python.exe -m compileall -q src tests`, `.venv/Scripts/python.exe -m pip check`, `build/phase1-tools/actionlint.exe .github/workflows/ci.yml` and `git diff --check` | Passed. |
+
+The data tests cover empty and single-copy libraries, the five-copy limit, tied timestamps, sold copies, numbering across the full eligible collection, Trash, restoration, pending entries and local year, month and leap-day boundaries. The widget test exercises all four themes, measured reflow in a virtual workspace, unchanged counters, all quick actions, price-free cards, missing photos, double-click identity and refresh to an empty gallery. The existing constrained Catalog tests ran in the full suite.
+
+### Native Dashboard review
+
+The local harness ran as `.venv/Scripts/python.exe build/review84.py before` and `.venv/Scripts/python.exe build/review84.py after`. It used separate disposable profiles with the same 16 synthetic copies. An early capture exposed a first-layout problem when the resize event had already fired. The Dashboard now lays out each section immediately as well as on subsequent resizes.
+
+| Windows client size at 96 DPI | Counters | Recent copies |
+| --- | --- | --- |
+| 1280 by 830 | Six across | Five across |
+| 1000 by 650 | Two rows of three | Three above two |
+| 1920 by 1009 maximized | Six across | Five across |
+
+Clam, Flatly, Light and Dark followed the same arrangement. The acquisition summary was reachable by scrolling the single Dashboard viewport at the constrained size. Double-clicking the third photo opened Details for BL-000014. After a third copy of an existing title was added, the save callback refreshed the first card to BL-000017 with Copy 3 of 3.
+
+The local gallery includes 12 matched before-and-after pairs, four scrolled views and one refresh capture. The harness and screenshots stay outside version control. Physical Windows scaling above 96 DPI, hosted CI for these edits and owner acceptance remain open.

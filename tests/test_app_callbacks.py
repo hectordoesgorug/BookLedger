@@ -1049,6 +1049,7 @@ def test_catalog_card_shows_identity_hierarchy_and_no_price(dpi, tmp_path, resiz
         subject._catalog_images = []
         subject._catalog_card_widgets = []
         subject._catalog_grid_columns = 0
+        subject._build_copy_cards = BookLedgerApp._build_copy_cards.__get__(subject)
         subject._catalog_thumbnail_indicator = BookLedgerApp._catalog_thumbnail_indicator
         subject._catalog_two_line_height = BookLedgerApp._catalog_two_line_height
         subject._catalog_text_block = BookLedgerApp._catalog_text_block
@@ -1155,50 +1156,118 @@ def test_catalog_card_shows_identity_hierarchy_and_no_price(dpi, tmp_path, resiz
         root.destroy()
 
 
-def test_dashboard_preserves_metrics_actions_and_recent_table(resize_window):
+def test_dashboard_metrics_actions_and_recent_gallery(resize_window, tmp_path):
+    class DashboardWindow(BookLedgerApp):
+        def __init__(self):
+            app_module._WindowBase.__init__(self, themename="flatly", hdpi=False)
+
+    previous = tk._default_root
     try:
-        root = tk.Tk()
+        root = DashboardWindow()
     except tk.TclError as exc:
+        if tk._default_root is not previous and isinstance(tk._default_root, DashboardWindow):
+            tk._default_root.destroy()
         pytest.skip(f"Tk dashboard requires a display: {exc}")
+    original_scaling = root.tk.call("tk", "scaling")
     try:
-        resize_window(root, 960, 700, "+0+0")
-        root.theme_style = ttk.Style(root)
-        BookLedgerApp._configure_style(root)
-        root.workspace = ttk.Frame(root, padding=(12, 0))
-        root.workspace.pack(fill="both", expand=True, padx=(210, 0))
-        root.current_page = "Dashboard"
+        root.tk.call("tk", "scaling", 4 / 3)
+        resize_window(root, 1008, 681, "+0+0")
+        root.theme_style = root.style
+        root.workspace = ttk.Frame(root)
+        # Exercise a wide virtual workspace even on the constrained runner.
+        root.workspace.place(x=0, y=0, width=1060, height=550)
+        root._mousewheel_router = app_module.MouseWheelRouter(root)
+        root._catalog_action_buttons = []
+        root._incoming_reception_active = False
+        root.paths = SimpleNamespace(data=tmp_path)
         counts = {"Total copies": 15, "Distinct Titles": 9, "Available": 6,
                   "Listed": 4, "Not for Sale": 3, "Sold": 2}
-        root.catalog = SimpleNamespace(counts=lambda: counts, list_copies=lambda: [])
-        root._make_tree = lambda *args, **kw: BookLedgerApp._make_tree(root, *args, **kw)
-        root._catalog_action_button = ttk.Button
+        rows = [dict(copy_id=i, copy_code=f"BL-{i:06d}", display_copy_number=i,
+                     display_copy_count=9, status="Available", title="Same book", author="A. Writer",
+                     photo_path="missing.png", genre="Fiction", display_price_minor=56789)
+                for i in range(9, 4, -1)]
+        root.catalog = SimpleNamespace(counts=lambda: counts, dashboard_additions=lambda: (rows, 4, 12))
         clicked = []
         root.open_add_form = lambda: clicked.append("add")
         root.show_page = clicked.append
         root._open_poster_folder = lambda: clicked.append("folder")
         root.create_backup = lambda: clicked.append("backup")
-        root._on_tree_double_click = lambda event: None
-        BookLedgerApp._build_dashboard(root)
-        root.update_idletasks()
+        root.open_copy_details = clicked.append
 
-        cards, _, actions, _, recent = root.workspace.winfo_children()
-        metrics = [tuple(label.cget("text") for label in card.winfo_children())
-                   for card in cards.winfo_children()]
-        assert metrics == [(name.title() if name == "Total copies" else name, str(value))
-                           for name, value in counts.items()]
-        widths = [card.winfo_width() for card in cards.winfo_children()]
-        assert max(widths) - min(widths) <= 1
-        buttons = actions.winfo_children()
-        assert len(buttons) == 4
-        assert buttons[0].cget("style") == "LibraryPrimary.TButton"
-        for button in buttons:
-            button.invoke()
-        assert clicked == ["add", "Catalog", "folder", "backup"]
-        assert buttons[-1].winfo_x() + buttons[-1].winfo_reqwidth() <= actions.winfo_width()
-        assert root.tree.cget("style") == "Inventory.Treeview"
-        assert root.tree["columns"] == ("code", "title", "author", "status", "price")
-        assert recent.winfo_ismapped()
+        for theme in ("clam", "flatly", "bootstrap-light", "bootstrap-dark"):
+            root._clear_workspace()
+            app_module.apply_theme_to_style(root.theme_style, theme)
+            root._configure_style()
+            root._build_dashboard()
+            root.update()
+            canvas, scrollbar = root.workspace.winfo_children()
+            (body,) = canvas.winfo_children()
+            cards, actions, recent, summary = body.winfo_children()
+            assert cards.grid_size() == (6, 1)
+            metrics = [tuple(label.cget("text") for label in card.winfo_children())
+                       for card in cards.winfo_children()]
+            assert metrics == [(name.title() if name == "Total copies" else name, str(value))
+                               for name, value in counts.items()]
+            buttons = actions.winfo_children()[1].winfo_children()
+            assert len(buttons) == 4
+            assert buttons[0] in root._catalog_action_buttons
+            clicked.clear()
+            for button in buttons:
+                button.invoke()
+            assert clicked == ["add", "Catalog", "folder", "backup"]
+            gallery = recent.winfo_children()[1]
+            assert gallery.grid_size() == (5, 1)
+            assert [card.winfo_children()[1].cget("text")
+                    for card in summary.winfo_children()[1].winfo_children()] == ["4", "12"]
+            for row, card in zip(rows, gallery.winfo_children(), strict=True):
+                footer = card.winfo_children()[-1]
+                assert [w.cget("text") for w in footer.winfo_children()] == [
+                    row["copy_code"], f"Copy {row['copy_id']} of 9"]
+                assert card.winfo_children()[0].winfo_children()[0].cget("text") == "Photo Unavailable"
+            def visible_text(widget):
+                if "text" in widget.keys():
+                    yield str(widget.cget("text"))
+                for child in widget.winfo_children():
+                    yield from visible_text(child)
+
+            assert not any("567.89" in text or "Price" in text for text in visible_text(gallery))
+            target = gallery.winfo_children()[1].winfo_children()[0]
+            for _ in range(2):
+                target.event_generate("<ButtonPress-1>", x=10, y=10)
+                target.event_generate("<ButtonRelease-1>", x=10, y=10)
+            assert clicked[-1] == 8
+            root.workspace.place_configure(width=710)
+            root.update()
+            assert cards.grid_size() == (3, 2)
+            assert gallery.grid_size() == (3, 2)
+            for group in (cards.winfo_children(), buttons, gallery.winfo_children()):
+                widths = [w.winfo_width() for w in group]
+                assert max(widths) - min(widths) <= 1
+                assert all(w.winfo_x() + w.winfo_width() <= w.master.winfo_width() for w in group)
+                assert all(w.winfo_width() >= w.winfo_reqwidth() for w in group)
+            assert scrollbar.winfo_ismapped() and canvas.yview()[1] < 1
+            canvas.yview_moveto(1)
+            root.update()
+            assert canvas.yview()[1] == 1
+            assert summary.winfo_rooty() + summary.winfo_height() <= canvas.winfo_rooty() + canvas.winfo_height()
+            root.workspace.place_configure(width=1060)
+            root.update()
+            assert cards.grid_size() == (6, 1)
+
+        # Follow the same refresh path as saving or trashing a physical copy.
+        rows.clear()
+        root.current_page = "Dashboard"
+        root.status_var = tk.StringVar(root)
+        root.page_title = ttk.Label(root)
+        root.nav_buttons = {}
+        root.show_page = BookLedgerApp.show_page.__get__(root)
+        root._after_save("Book removed.")
+        root.update()
+        body = root.workspace.winfo_children()[0].winfo_children()[0]
+        gallery = body.winfo_children()[2].winfo_children()[1]
+        assert gallery.winfo_children()[0].cget("text") == "Add a book to see it here."
     finally:
+        root.tk.call("tk", "scaling", original_scaling)
         root.destroy()
 
 
@@ -1907,7 +1976,7 @@ def test_configure_style_uses_the_matching_ttk_configure_call(
     assert {name for _source, name, _options in maps} == {
         "Sidebar.TButton", "SidebarActive.TButton", "Banner.TButton", "Inventory.Treeview",
         "Inventory.Treeview.Heading", "Library.TCombobox", "Search.TEntry",
-        "LibraryPrimary.TButton", "Library.TButton",
+        "LibraryPrimary.TButton", "Library.TButton", "Dashboard.TButton",
     }
     inventory_map = next(options for _source, style_name, options in maps if style_name == "Inventory.Treeview")
     expected_selected = "#344f6d" if active_theme == "bootstrap-dark" else "#d4e5f5"

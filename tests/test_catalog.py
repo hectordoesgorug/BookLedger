@@ -249,6 +249,58 @@ def test_catalog_display_copy_number_tracks_trash_restore_and_pending_storage(se
     ]
 
 
+def test_dashboard_recent_copies_use_creation_time_and_full_eligible_ordinals(setup):
+    _, data, db, service, payload, _ = setup
+    assert service.dashboard_additions() == ([], 0, 0)
+    first = service.create_copy(payload)
+    book_id = service.get_copy(first)["book_id"]
+    recent, month, year = service.dashboard_additions()
+    assert [row["copy_id"] for row in recent] == [first]
+    assert (month, year) == (1, 1)
+    copies = [first] + [service.create_copy(payload, existing_book_id=book_id) for _ in range(7)]
+    service.change_status(first, "Sold")
+    with db.connect() as conn:
+        conn.execute("UPDATE copies SET created_at='2025-03-05T00:00:00.000Z'")
+        conn.execute("UPDATE copies SET created_at='2025-03-06T00:00:00.000Z' WHERE id=?", (first,))
+        conn.execute("INSERT INTO storage_operations(operation,copy_id,state) VALUES('install',?,'prepared')",
+                     (copies[7],))
+    lifecycle = CopyLifecycleService(db, data)
+    lifecycle.trash_copy(copies[6])
+    today = real_date(2025, 3, 20)
+    recent, month, year = service.dashboard_additions(today)
+    assert (month, year) == (6, 6)
+    assert [row["copy_id"] for row in recent] == [first, *copies[5:1:-1]]
+    assert [row["display_copy_number"] for row in recent] == [1, 6, 5, 4, 3]
+    assert all(row["display_copy_count"] == 6 for row in recent)
+    assert recent[0]["status"] == "Sold"
+    lifecycle.restore_latest()
+    recent, month, year = service.dashboard_additions(today)
+    assert (month, year) == (7, 7)
+    assert recent[1]["copy_id"] == copies[6]
+    assert recent[1]["display_copy_count"] == 7
+
+
+def test_dashboard_additions_use_local_calendar_boundaries(setup):
+    from datetime import datetime, timezone
+
+    _, _, db, service, payload, _ = setup
+    first = service.create_copy(payload)
+    book_id = service.get_copy(first)["book_id"]
+    copies = [first] + [service.create_copy(payload, existing_book_id=book_id) for _ in range(3)]
+    local_times = [datetime(2023, 12, 31, 23, 59, 59), datetime(2024, 1, 1),
+                   datetime(2024, 2, 29, 23, 59, 59), datetime(2024, 3, 1)]
+    with db.connect() as conn:
+        for copy_id, local in zip(copies, local_times):
+            stamp = local.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+            conn.execute("UPDATE copies SET created_at=? WHERE id=?", (stamp, copy_id))
+    assert service.dashboard_additions(real_date(2023, 12, 31))[1:] == (1, 1)
+    assert service.dashboard_additions(real_date(2024, 1, 1))[1:] == (1, 3)
+    assert service.dashboard_additions(real_date(2024, 2, 29))[1:] == (1, 3)
+    assert service.dashboard_additions(real_date(2024, 3, 1))[1:] == (1, 3)
+    assert service.dashboard_additions(real_date(2024, 4, 1))[1:] == (0, 3)
+    assert service.dashboard_additions(real_date(2025, 1, 1))[1:] == (0, 0)
+
+
 def test_different_isbn_does_not_match_as_duplicate(setup):
     _, _, _, service, payload, _ = setup
     service.create_copy(payload)
