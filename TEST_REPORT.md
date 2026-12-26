@@ -848,3 +848,24 @@ The same 16 disposable records were used before and after. At 96 DPI the old 250
 | 1920 by 1009 maximized | 1659 | 1666 | 6 | 8 |
 
 The 32 local comparison captures include all four themes and the bottom of the maximized grid. Checks covered portrait, landscape, square, narrow and missing photos, sold and locked copies, duplicate records, long text and Copy IDs. The harness checked image bounds and centering, uniform card heights and horizontal containment. Automated tests exercised scaled dimensions and simulated Tk scaling. Physical Windows scaling above 96 DPI, hosted CI and owner acceptance remain unverified.
+
+## Catalog text height on constrained Windows desktops
+
+The original test stacked two 410-pixel cards in a frame without scrolling. With only `root.maxsize(1008, 681)` and geometry logging added, the frame requested 820 pixels. Tk allocated 410 pixels to the first card and 271 to the second. The second title and author containers each received 1 pixel for labels requiring 38 and 34 pixels respectively. This reproduced the hosted title failure locally.
+
+The test now uses the existing resize fixture and places the cards side by side at 1008 by 681. It removes the old frame caption, intervening copy label and price. It checks actual card and text-block heights alongside requested sizes, ellipses and sufficient space for each label. The separate rendering test uses the production grid and checks both long fields at simulated 96 and 144 DPI. No production code or shared geometry fixture changed.
+
+### Local verification
+
+PowerShell commands ran from the repository root with Python 3.14.6, Tk 8.6 and ttkbootstrap 2.2.10. The physical display was 1920 by 1080. Only the client area was constrained.
+
+| Command | Result |
+| --- | --- |
+| `.venv/Scripts/python.exe -m pytest tests/test_app_callbacks.py::test_catalog_cards_keep_equal_text_and_overall_heights_for_long_values -q -s -rs --tb=short` | 1 failed with the original vertical layout and temporary cap. After correction, 1 passed at exactly 1008 by 681. |
+| `.venv/Scripts/python.exe -m pytest tests/test_app_callbacks.py -k "catalog_grid or catalog_card or catalog_dimensions or catalog_thumbnail" -q -s -rs --tb=short` | 19 passed, 0 failed, 0 skipped, 87 deselected. Both responsive grid variants ran. |
+| `.venv/Scripts/python.exe -m pytest -q -ra --tb=short --junitxml=build/catalog82a.xml` | 712 passed, 0 failed, 18 skipped. All Catalog cases ran. Seventeen provider cases lacked `ttk/sizegrip.tcl` and one Dark sidebar case could not load `init.tcl`. |
+| `.venv/Scripts/python.exe -m pytest "tests/test_app_callbacks.py::test_sidebar_footer_fits_with_all_navigation_buttons_at_minimum_window_size[1000x650+0+0-1.3333333333333333-bootstrap-dark]" -q -rs` | 1 passed in isolation. |
+| `.venv/Scripts/python.exe build/review82a.py` | Local disposable harness, outside version control. The running Catalog passed in Clam, Flatly, Light and Dark. |
+| `.venv/Scripts/python.exe -m compileall -q src tests` and `git diff --check` | Passed. |
+
+In all four themes the running Catalog displayed five disposable copies in three columns at 1008 by 681. Each card measured 190 by 417 pixels. Long titles and authors wrapped to two lines with ellipses and fit their respective 46- and 38-pixel containers. Scrolling reached the last row. The failure was confined to the synthetic layout. Hosted verification remains pending.

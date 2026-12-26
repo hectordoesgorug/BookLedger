@@ -963,16 +963,17 @@ def test_catalog_grid_renders_fixed_width_cards_left_aligned_at_responsive_sizes
         root.destroy()
 
 
-def test_catalog_cards_keep_equal_text_and_overall_heights_for_long_values():
+def test_catalog_cards_keep_equal_text_and_overall_heights_for_long_values(resize_window):
     try:
         root = tk.Tk()
     except tk.TclError as exc:
         pytest.skip(f"Tk catalog-card geometry test requires Tcl/Tk: {exc}")
     try:
-        title_font = tkfont.Font(root=root, family="Segoe UI", size=10, weight="bold")
-        author_font = tkfont.Font(
-            root=root, font=ttk.Style(root).lookup("TLabel", "font") or "TkDefaultFont"
-        )
+        # Two portrait cards fit side by side within the hosted client limit.
+        root.maxsize(1008, 681)
+        resize_window(root, 1008, 681, "+0+0")
+        title_font = tkfont.Font(root=root, family="Segoe UI", size=12, weight="bold")
+        author_font = tkfont.Font(root=root, family="Segoe UI", size=10)
         parent = ttk.Frame(root)
         parent.pack()
         title_height = BookLedgerApp._catalog_two_line_height(
@@ -983,9 +984,9 @@ def test_catalog_cards_keep_equal_text_and_overall_heights_for_long_values():
         )
 
         def make_card(title, author):
-            card = ttk.LabelFrame(parent, text="BL-000001", padding=8, width=CATALOG_CARD_WIDTH)
+            card = ttk.Frame(parent, padding=12, style="Card.TFrame")
             art = tk.Frame(card, width=166, height=249)
-            art.pack(fill="x", pady=(0, 7))
+            art.pack(pady=(0, 6))
             art.pack_propagate(False)
             title_label = BookLedgerApp._catalog_text_block(
                 card,
@@ -994,18 +995,15 @@ def test_catalog_cards_keep_equal_text_and_overall_heights_for_long_values():
                 162,
                 title_height,
             )
-            ttk.Label(card, text="Copy 1 of 3", foreground="#596579").pack(anchor="w", pady=(2, 0))
             author_label = BookLedgerApp._catalog_text_block(
                 card,
                 truncate_to_two_lines(author, 162, author_font.measure),
                 author_font,
                 162,
                 author_height,
-                foreground="#64748b",
-                pady=(2, 5),
+                pady=(0, 4),
             )
-            ttk.Label(card, text="PHP 100.00").pack(anchor="w")
-            card.pack(anchor="w")
+            card.pack(side="left", padx=app_module.CATALOG_CARD_GAP // 2)
             BookLedgerApp._fix_catalog_card_geometry(card)
             return card, title_label, author_label
 
@@ -1018,26 +1016,30 @@ def test_catalog_cards_keep_equal_text_and_overall_heights_for_long_values():
 
         assert "…" in long[1].cget("text")
         assert "…" in long[2].cget("text")
+        assert short[0].winfo_y() == long[0].winfo_y()
+        assert short[0].winfo_x() + short[0].winfo_width() <= long[0].winfo_x()
+        assert short[0].winfo_height() == long[0].winfo_height()
+        for left, right in zip(short[1:], long[1:]):
+            assert left.master.winfo_height() == right.master.winfo_height()
         assert short[1].master.winfo_reqheight() == long[1].master.winfo_reqheight()
         assert short[2].master.winfo_reqheight() == long[2].master.winfo_reqheight()
         for label in (*short[1:], *long[1:]):
             assert label.master.winfo_reqheight() >= label.winfo_reqheight()
             assert label.master.winfo_height() >= label.winfo_reqheight()
         assert short[0].cget("height") == long[0].cget("height")
-    except tk.TclError as exc:
-        pytest.skip(f"Tk catalog-card geometry test requires complete Tcl/Tk: {exc}")
     finally:
         root.destroy()
 
 
 @pytest.mark.parametrize("dpi", [96, 144])
-def test_catalog_card_shows_identity_hierarchy_and_no_price(dpi, tmp_path):
+def test_catalog_card_shows_identity_hierarchy_and_no_price(dpi, tmp_path, resize_window):
     try:
         root = tk.Tk()
     except tk.TclError as exc:
         pytest.skip(f"Tk catalog-card rendering requires a display: {exc}")
     try:
         root.tk.call("tk", "scaling", dpi / 72)
+        width_available, _ = resize_window(root, 1008, 681, "+0+0")
         cards = ttk.Frame(root)
         cards.pack()
         style = ttk.Style(root)
@@ -1085,8 +1087,7 @@ def test_catalog_card_shows_identity_hierarchy_and_no_price(dpi, tmp_path):
             "genre": "Custom Genre With A Long Descriptive Name For This Book",
         }
         BookLedgerApp._render_catalog_cards(subject, [row, long_row])
-        for card in subject._catalog_card_widgets:
-            card.grid()
+        BookLedgerApp._layout_catalog_cards(subject, width_available)
         root.update_idletasks()
 
         card = subject._catalog_card_widgets[0]
@@ -1124,7 +1125,15 @@ def test_catalog_card_shows_identity_hierarchy_and_no_price(dpi, tmp_path):
         assert card.winfo_width() == width
         assert {item.winfo_width() for item in subject._catalog_card_widgets} == {width}
         assert len({item.winfo_height() for item in subject._catalog_card_widgets}) == 1
-        long_labels = [widget.cget("text") for widget in subject._catalog_card_widgets[1].winfo_children() if isinstance(widget, tk.Label)]
+        long_card = subject._catalog_card_widgets[1]
+        assert long_card.winfo_y() == card.winfo_y()
+        title_area, author_area = long_card.winfo_children()[1:3]
+        for area in (title_area, author_area):
+            (label,) = area.winfo_children()
+            assert "\n" in label.cget("text") and label.cget("text").endswith("…")
+            assert area.winfo_height() >= label.winfo_reqheight()
+            assert label.winfo_height() >= label.winfo_reqheight()
+        long_labels = [widget.cget("text") for widget in long_card.winfo_children() if isinstance(widget, tk.Label)]
         assert any("Custom Genre" in label for label in long_labels)
         for item in subject._catalog_card_widgets:
             for child in item.winfo_children():
