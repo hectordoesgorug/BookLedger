@@ -1050,3 +1050,34 @@ The tests cover manual and ISBN intake, preservation of manual metadata, mobile 
 The local harness ran as `.venv/Scripts/python.exe -X utf8 build/review88.py before` and `.venv/Scripts/python.exe -X utf8 build/review88.py after` with a disposable library, simulated provider responses and a synthetic Sold copy. The gallery check (`.venv/Scripts/python.exe -X utf8 build/gallery88.py`) compared 44 screenshot pairs and checked the ZIP. Clam, Flatly, Light and Dark each include Add, Edit, minimum-size validation and locked-price states, two Details records, duplicate selection, description comparison, sale reversal, currency conversion and API help. Native captures used 96 DPI. The form kept its 960 by 700 minimum and the preview retained the entire photograph.
 
 `.venv/Scripts/python.exe -X utf8 build/dpi88.py dpi` exercised the 960 by 700 Add form in Dark at Tk scaling factors of 1.33, 1.67 and 2.0. The harness reported no child outside the form width. Changing Tk scaling after startup can reuse cached fonts and does not verify physical Windows high DPI. The harnesses and review images remain outside version control. Live providers, hardware capture, physical higher DPI, hosted CI on this diff and owner acceptance remain unverified.
+
+## Compact book forms and physical-copy menus
+
+Windows PowerShell from the repository root, using disposable records. The tests check panel membership, validation rows, action icons and callbacks, disabled Refresh, scroll reachability at 960 by 700, preview dimensions and missing files. Menu checks cover copy targeting, command order, current status and Tk colors. The four-theme application test now focuses each combobox and processes pending layout events before posting its dropdown. The assertions still require a visible list, matching colors, Escape dismissal and an unchanged value.
+
+| Command | Result |
+| --- | --- |
+| `.venv/Scripts/python.exe -m pytest -q --tb=short tests/test_intake_ui.py -k "photo_preview_and_manual or sold_copy_price"` | Development runs had two failures from calling a Pillow height property, then one failure and one skip while correcting the four-pixel preview inset. The next run had one pass and one skip. |
+| `.venv/Scripts/python.exe -m pytest -q -ra --tb=short tests/test_intake_ui.py tests/test_app_callbacks.py -k "form or photo_preview or context_menu"` | 17 passed, 1 skipped, 121 deselected |
+| `.venv/Scripts/python.exe -m pytest -q -rs --tb=short tests/test_intake_ui.py::test_form_minimum_size_keeps_scrollable_content_reachable` | 1 passed, 1 skipped |
+| `.venv/Scripts/python.exe -m pytest -q -ra --tb=short --junitxml=build/focused88a.xml tests/test_intake_ui.py tests/test_main_pages.py tests/test_app_callbacks.py tests/test_resources.py` | 152 passed, 2 skipped, 1 failed at a filter dropdown |
+| `.venv/Scripts/python.exe -m pytest -q -rs --tb=short tests/test_intake_ui.py::test_form_minimum_size_keeps_scrollable_content_reachable[small-desktop]` | 1 passed |
+| `.venv/Scripts/python.exe -m pytest -q -rs --tb=short 'tests/test_app_callbacks.py::test_sidebar_footer_fits_with_all_navigation_buttons_at_minimum_window_size[1000x650+0+0-1.3333333333333333-clam]'` | 1 passed |
+| `.venv/Scripts/python.exe -m pytest -q --tb=short tests/test_main_pages.py` | 1 failed at the form dropdown before the focus change |
+| `.venv/Scripts/python.exe -m pytest -q -ra --tb=short --junitxml=build/desktop88a.xml` | 719 passed, 18 skipped, 0 failed |
+| `.venv/Scripts/python.exe -m pytest -q -ra --tb=short --junitxml=build/focusedfinal88a.xml tests/test_intake_ui.py tests/test_main_pages.py tests/test_app_callbacks.py tests/test_resources.py` | 151 passed, 3 skipped, 1 failed at Mobile App Setup |
+| `.venv/Scripts/python.exe -m pytest -q -rs --tb=short 'tests/test_app_callbacks.py::test_sidebar_footer_fits_with_all_navigation_buttons_at_minimum_window_size[1000x650+0+0-1.3333333333333333-bootstrap-dark]'` | 1 passed |
+| `.venv/Scripts/python.exe -m pytest -q -rs --tb=short 'tests/test_app_callbacks.py::test_sidebar_footer_fits_with_all_navigation_buttons_at_minimum_window_size[1000x650+0+0-1.3333333333333333-bootstrap-light]'` | 1 passed |
+| `.venv/Scripts/python.exe -m pytest -q -rs --tb=short tests/test_intake_ui.py::test_action_buttons_keep_callbacks_and_disabled_refresh` | 1 passed |
+| `$env:BOOKLEDGER_PAGE_TEST_CHILD='1'; .venv/Scripts/python.exe -m pytest -q --tb=short tests/test_main_pages.py` | 1 passed in isolation |
+| `.venv/Scripts/python.exe -m compileall -q src tests`, `.venv/Scripts/python.exe -m pip check`, `build/phase1-tools/actionlint.exe .github/workflows/ci.yml` and `git diff --check` | Passed |
+
+The first focused run skipped the small-desktop form and Clam sidebar cases during Tk startup. Both passed in fresh processes. The full run skipped the Dark sidebar at Tk startup and 17 provider diagnostics because the fixture could not find `ttk/sizegrip.tcl` under the Tcl library. The later focused run skipped the action callbacks and Clam and Light sidebar cases during Tk startup. All four distinct sidebar or callback cases passed individually. The Mobile App Setup icon had an image but was unmapped during the later focused run. The same test passed in the full suite and in isolation. The intermittent mapping failure remains unexplained. Separate results do not change suite totals.
+
+### Windows screenshot comparisons
+
+The local harness used a disposable library, simulated service responses and synthetic covers. `.venv/Scripts/python.exe -X utf8 build/review88a.py before` and `.venv/Scripts/python.exe -X utf8 build/review88a.py after` captured 30 pairs at 96 DPI. `.venv/Scripts/python.exe -X utf8 build/gallery88a.py` checked the image pairs and ZIP integrity. The harnesses and screenshots are local review artifacts outside version control.
+
+- Clam, Flatly, Light and Dark each showed Add and Edit opening at 1120 by 700, down from 1120 by 882. Validation was exercised at 960 by 700. Portrait, tall and landscape previews at 1120 by 880 retained the complete image with Metadata Status below it.
+- Dashboard, Catalog and Inventory captures show the open native menu in Light and Dark. Windows retained a light border and embossed disabled text in Dark. Active colors were checked through Tk options. Native hover rendering remains unverified.
+- `.venv/Scripts/python.exe -X utf8 build/dpi88a.py dpi` found no horizontal overflow at 960 by 700 in Dark at Tk scaling 1.33, 1.67 and 2.0. Changing Tk scaling after startup can reuse cached fonts. Physical high DPI, hosted CI for these edits and owner acceptance remain outstanding.

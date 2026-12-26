@@ -14,7 +14,7 @@ from bookledger.services.isbn import normalize_isbn
 from bookledger.provider_registry import PROVIDERS_BY_NAME
 from bookledger.services.metadata import MetadataLookupService, MetadataResult
 from bookledger.services.description_shortener import shorten_description
-from bookledger.resources import apply_application_icon
+from bookledger.resources import apply_application_icon, render_svg_icon, resource_path
 from bookledger.ui.dialogs import text_colors, theme_popup, wrap_to_width
 from bookledger.ui.status_colors import status_color_for_theme, status_message_color
 
@@ -136,7 +136,7 @@ class BookForm(tk.Toplevel):
         canvas = tk.Canvas(form_side, highlightthickness=0,
                            background=style.lookup("Workspace.TFrame", "background") or self.cget("background"))
         scrollbar = ttk.Scrollbar(form_side, orient="vertical", command=canvas.yview)
-        body = ttk.Frame(canvas, style="LibraryPanel.TFrame", padding=12)
+        body = ttk.Frame(canvas, style="Workspace.TFrame")
         body.bind("<Configure>", lambda _e: canvas.configure(scrollregion=canvas.bbox("all")))
         self._form_canvas_window = canvas.create_window((0, 0), window=body, anchor="nw")
         canvas.configure(yscrollcommand=scrollbar.set)
@@ -159,19 +159,14 @@ class BookForm(tk.Toplevel):
                 canvas.yview_moveto((bottom + 6 - canvas.winfo_height()) / body.winfo_height())
 
         self.bind("<FocusIn>", reveal, add="+")
-        body.columnconfigure(0, weight=0, uniform="form-labels")
-        body.columnconfigure(1, weight=1, uniform="form-inputs")
-        body.columnconfigure(2, weight=0, uniform="form-labels")
-        body.columnconfigure(3, weight=1, uniform="form-inputs")
-
-        row = 0
-        ttk.Label(body, text="Bibliographic Details", style="Dialog.TLabel").grid(row=row, column=0, columnspan=4, sticky="w", pady=(0, 8))
-        row += 1
-        row = self._field(body, "Title", "title", row, required=True, full_width=True)
-        row = self._field(body, "Subtitle (Optional)", "subtitle", row, full_width=True)
-        row = self._field(body, "Author", "author", row, required=True, full_width=True)
-        row = self._field(body, "ISBN (Optional)", "isbn", row, full_width=True)
-        self.isbn_controls = ttk.Frame(body, style="Card.TFrame")
+        body.columnconfigure(0, weight=1)
+        self.bibliographic_panel = self._section(body, "Bibliographic Details", 0)
+        record = self.bibliographic_panel
+        row = self._field(record, "Title", "title", 1, required=True, full_width=True)
+        row = self._field(record, "Subtitle (Optional)", "subtitle", row, full_width=True)
+        row = self._field(record, "Author", "author", row, required=True, full_width=True)
+        row = self._field(record, "ISBN (Optional)", "isbn", row, full_width=True)
+        self.isbn_controls = ttk.Frame(record, style="Card.TFrame")
         self.isbn_controls.grid(row=row, column=1, columnspan=3, sticky="w", pady=(0, 6))
         row += 1
         self.lookup_button = ttk.Button(self.isbn_controls, text="Look Up ISBN", style="Filter.Library.TButton", command=self._lookup_metadata)
@@ -188,25 +183,34 @@ class BookForm(tk.Toplevel):
             (("Publisher/Imprint", "publisher", {}), ("Page Count", "page_count", {})),
             (("Publication Year", "publication_year", {}), ("SRP", "srp", {"read_only": True})),
         ):
-            self._field(body, left[0], left[1], row, column=0, **left[2])
+            self._field(record, left[0], left[1], row, column=0, **left[2])
             label = f"SRP ({self.currency})" if right[1] == "srp" else right[0]
-            self._field(body, label, right[1], row, column=2, **right[2])
+            self._field(record, label, right[1], row, column=2, **right[2])
             row += 2
-        row = self._multiline_field(body, "Book Details/Synopsis", "book_details", row)
+        self._multiline_field(record, "Book Details/Synopsis", "book_details", row)
 
-        ttk.Label(body, text="Physical Copy", style="Dialog.TLabel").grid(row=row, column=0, columnspan=4, sticky="w", pady=(8, 6))
-        row += 1
-        self._field(body, "Format", "format", row, column=0, required=True, values=format_values)
-        self._field(body, "Location", "location", row, column=2, values=self.service.list_locations())
+        self.physical_panel = self._section(body, "Physical Copy Details", 1)
+        physical = self.physical_panel
+        row = 1
+        self._field(physical, "Format", "format", row, column=0, required=True, values=format_values)
+        self._field(physical, "Location", "location", row, column=2, values=self.service.list_locations())
         row += 2
-        self._field(body, "Condition", "condition", row, column=0, required=True, values=BOOK_CONDITIONS)
-        self._field(body, f"Price ({self.currency})", "price", row, column=2, required=True)
+        self._field(physical, "Condition", "condition", row, column=0, required=True, values=BOOK_CONDITIONS)
+        self._field(physical, f"Price ({self.currency})", "price", row, column=2, required=True)
         row += 2
-        row = self._photo_row(body, row)
+        self._photo_row(physical, row)
+
+        # Align the two independent grids using the same measured label columns.
+        label_width = max(label.winfo_reqwidth() for label in self._field_labels.values()) + 10
+        for panel in (record, physical):
+            panel.columnconfigure((0, 2), minsize=label_width)
+        for error in self._errors.values():
+            error.grid_remove()
 
         self.error_summary = ttk.Label(body, text="", style="Error.TLabel", wraplength=620)
-        self.error_summary.grid(row=row, column=0, columnspan=4, sticky="w", pady=(6, 0))
-        self._build_actions(body, row + 1)
+        self.error_summary.grid(row=2, column=0, sticky="ew")
+        self.error_summary.grid_remove()
+        self._build_actions(body, 3)
 
         self.right_panel = ttk.Frame(content, style="Workspace.TFrame")
         self.right_panel.grid(row=0, column=1, sticky="nsew")
@@ -230,8 +234,20 @@ class BookForm(tk.Toplevel):
         self.photo_preview.pack(fill="both", expand=True)
         self.photo_preview.bind("<Configure>", self._fit_photo_preview)
         self._build_metadata_status_panel(self.right_panel)
+        content.bind("<Configure>", self._fit_photo_preview, add="+")
+        self.metadata_status_panel.bind("<Configure>", self._fit_photo_preview, add="+")
         self._bind_status_color(self.metadata_status, self.metadata_label)
         self._update_control_states()
+
+    @staticmethod
+    def _section(parent, title, row):
+        panel = ttk.Frame(parent, style="LibraryPanel.TFrame", padding=(12, 8))
+        panel.grid(row=row, column=0, sticky="ew", pady=(0, 8))
+        panel.columnconfigure((0, 2), uniform="form-labels")
+        panel.columnconfigure((1, 3), weight=1, uniform="form-inputs")
+        ttk.Label(panel, text=title, style="Dialog.TLabel").grid(
+            row=0, column=0, columnspan=4, sticky="w", pady=(0, 4))
+        return panel
 
     @staticmethod
     def _bind_status_color(variable, label):
@@ -466,16 +482,30 @@ class BookForm(tk.Toplevel):
             self.provider_status_labels[name].configure(foreground=color)
 
     def _build_actions(self, parent, row):
-        actions = ttk.Frame(parent, style="Card.TFrame")
+        actions = ttk.Frame(parent, style="Workspace.TFrame")
         self.actions_panel = actions
-        actions.grid(row=row, column=0, columnspan=4, sticky="ew", pady=(8, 0))
+        actions.grid(row=row, column=0, sticky="ew", pady=(2, 0))
         for column in range(4):
             actions.columnconfigure(column, weight=1, uniform="form-actions")
-        self.save_button = ttk.Button(actions, text="Save Book", style="Intake.LibraryPrimary.TButton", command=self._save)
-        self.refresh_button = ttk.Button(actions, text="Refresh", style="Filter.Library.TButton", command=self._refresh)
+        self.save_button = ttk.Button(actions, text="Save Book", style="LibraryPrimary.TButton", command=self._save)
+        self.refresh_button = ttk.Button(actions, text="Refresh", style="Library.TButton", command=self._refresh)
         self.clear_button = ttk.Button(actions, text="Clear", style="Danger.Filter.Library.TButton", command=self._clear)
-        self.cancel_button = ttk.Button(actions, text="Cancel", style="Filter.Library.TButton", command=self._close)
-        for column, button in enumerate((self.save_button, self.refresh_button, self.clear_button, self.cancel_button)):
+        self.cancel_button = ttk.Button(actions, text="Cancel", style="Library.TButton", command=self._close)
+        buttons = (self.save_button, self.refresh_button, self.clear_button, self.cancel_button)
+        size = round(self.winfo_fpixels("1i") * 20 / 96)
+        style = ttk.Style(self)
+        for column, (button, name) in enumerate(zip(buttons, ("save", "refresh", "eraser", "close"), strict=True)):
+            icon = render_svg_icon(resource_path("assets", f"form-{name}.svg"), frame_size=size, content_size=size - 3)
+            if icon is not None:
+                color = style.lookup(button.cget("style"), "foreground") or "#243447"
+                glyph = Image.new("RGBA", icon.size, tuple(channel // 257 for channel in self.winfo_rgb(color)))
+                glyph.putalpha(icon.getchannel("A"))
+                button.icon = ImageTk.PhotoImage(glyph, master=self)
+                disabled = style.lookup(button.cget("style"), "foreground", ("disabled",)) or color
+                muted = Image.new("RGBA", icon.size, tuple(channel // 257 for channel in self.winfo_rgb(disabled)))
+                muted.putalpha(icon.getchannel("A"))
+                button.disabled_icon = ImageTk.PhotoImage(muted, master=self)
+                button.configure(image=(button.icon, "disabled", button.disabled_icon), compound="left")
             button.grid(row=0, column=column, sticky="ew", padx=(0, 8) if column < 3 else 0)
 
     def _set(self, key, value):
@@ -524,6 +554,7 @@ class BookForm(tk.Toplevel):
         self._set("price", f"{price_minor / 100:.2f}" if price_minor is not None else "")
         if row.get("status") == "Sold":
             self._widgets["price"].configure(state="disabled")
+            self._errors["price"].grid()
             self._errors["price"].configure(text="Price is locked while Sold. Change the status before editing Price.", style="Detail.TLabel")
         if "srp" in self._widgets:
             self._set("srp", f"{row['srp_minor'] / 100:.2f}" if row.get("srp_minor") is not None else "")
@@ -545,16 +576,21 @@ class BookForm(tk.Toplevel):
             self._photo_fit_bounds = None
             self._fit_photo_preview()
         except (OSError, tk.TclError):
-            self._photo_source = None
-            self._photo_image = None
-            self._photo_fit_bounds = None
-            self.photo_preview.configure(image="", text="Photo Preview Unavailable")
+            self._reset_preview("Photo Preview Unavailable")
         self._clear_valid_error("photo_path")
+
+    def _reset_preview(self, message):
+        self._photo_source = self._photo_image = self._photo_fit_bounds = None
+        self.right_panel.grid_configure(sticky="nsew")
+        self.photo_preview.configure(image="", text=message, height=20)
 
     def _fit_photo_preview(self, _event=None):
         if self._photo_source is None:
             return
-        width, height = self.photo_preview.winfo_width() - 4, self.photo_preview.winfo_height() - 4
+        # Measure against the column, not the last fitted photo, so resizing can grow it again.
+        chrome = self.photo_panel.winfo_height() - self.photo_preview.winfo_height()
+        width = self.photo_preview.winfo_width() - 4
+        height = self.right_panel.master.winfo_height() - self.metadata_status_panel.winfo_reqheight() - 10 - chrome - 4
         if width < 2 or height < 2:
             width, height = 240, 320
         bounds = (width, height)
@@ -564,7 +600,8 @@ class BookForm(tk.Toplevel):
         image.thumbnail(bounds, Image.Resampling.LANCZOS)
         self._photo_fit_bounds = bounds
         self._photo_image = ImageTk.PhotoImage(image)
-        self.photo_preview.configure(image=self._photo_image, text="")
+        self.right_panel.grid_configure(sticky="new")
+        self.photo_preview.configure(image=self._photo_image, text="", height=image.height + 4)
 
     def _replace_staged_photo(self, new_path):
         previous = self.photo_path.get()
@@ -792,13 +829,22 @@ class BookForm(tk.Toplevel):
     def _populate_validation(self, errors):
         for key, label in self._errors.items():
             label.configure(text=errors.get(key, ""))
+            if key in errors:
+                label.grid()
+            else:
+                label.grid_remove()
             field_label = self._field_labels.get(key)
             if field_label is not None:
                 field_label.configure(style="Error.TLabel" if key in errors else "Intake.TLabel")
             widget = self._widgets.get(key)
             if isinstance(widget, (ttk.Entry, ttk.Combobox)):
                 widget.state(["invalid" if key in errors else "!invalid"])
-        self.error_summary.configure(text="Please correct the fields highlighted in red." if errors else "")
+        if errors:
+            self.error_summary.configure(text="Please correct the fields highlighted in red.")
+            self.error_summary.grid()
+        else:
+            self.error_summary.configure(text="")
+            self.error_summary.grid_remove()
 
     def _clear_valid_error(self, key):
         if key not in self._errors or not self._errors[key].cget("text"):
@@ -965,8 +1011,7 @@ class BookForm(tk.Toplevel):
         self.photo_service.discard_staged(self.photo_path.get())
         self.photo_path.set("")
         self.photo_path_label.configure(text="No Photo Selected")
-        self._photo_image = None
-        self.photo_preview.configure(image="", text="No Photo Selected")
+        self._reset_preview("No Photo Selected")
         self.isbn_override.set(False)
         self.metadata_source = None
         self.book_details_original = None

@@ -115,7 +115,16 @@ def test_add_form_layout_defaults_and_title_case_labels(form):
     assert widget.photo_panel.master is widget.right_panel
     assert widget.metadata_status_panel.master is widget.right_panel
     assert widget.actions_panel.master is widget.body
-    assert widget.actions_panel.grid_info()["columnspan"] == 4
+    for row, (panel, heading) in enumerate(((widget.bibliographic_panel, "Bibliographic Details"),
+                                            (widget.physical_panel, "Physical Copy Details"))):
+        assert panel.master is widget.body and panel.grid_info()["row"] == row
+        assert panel.cget("style") == "LibraryPanel.TFrame"
+        assert panel.grid_slaves(row=0)[0].cget("text") == heading
+    assert widget.actions_panel.grid_info()["row"] > widget.physical_panel.grid_info()["row"]
+    assert not any(label.winfo_manager() for label in widget._errors.values())
+    for button in (widget.save_button, widget.refresh_button, widget.clear_button, widget.cancel_button):
+        assert button.cget("image") and str(button.cget("compound")) == "left"
+        assert button.icon.width() == button.icon.height() > 0
     assert [widget.actions_panel.grid_slaves(row=0, column=column)[0].cget("text") for column in range(4)] == [
         "Save Book", "Refresh", "Clear", "Cancel",
     ]
@@ -126,14 +135,34 @@ def test_add_form_layout_defaults_and_title_case_labels(form):
     assert int(widget._widgets["subtitle"].grid_info()["row"]) == title_row + 2
     assert widget._get("subtitle") == ""
     assert int(widget._field_labels["title"].grid_info()["row"]) == title_row
+    widget._populate_validation({"title": "Required"})
     title_error = widget._errors["title"].grid_info()
     assert int(title_error["row"]) == title_row + 1
     assert int(title_error["column"]) == 1
     assert widget._field_labels["srp"].cget("text") == "SRP (PHP)"
 
 
+def test_action_buttons_keep_callbacks_and_disabled_refresh(form):
+    widget, _, _ = form
+    calls = []
+    widget._save = lambda: calls.append("save")
+    widget._refresh = lambda: calls.append("refresh")
+    widget._clear = lambda: calls.append("clear")
+    widget._close = lambda: calls.append("cancel")
+    widget.actions_panel.destroy()
+    widget._build_actions(widget.body, 3)
+    widget._update_control_states()
+    widget.refresh_button.invoke()
+    assert calls == []
+    widget.refresh_button.configure(state="normal")
+    for action in (widget.save_button, widget.refresh_button, widget.clear_button, widget.cancel_button):
+        action.invoke()
+    assert calls == ["save", "refresh", "clear", "cancel"]
+
+
 def test_short_fields_use_the_approved_two_column_form_layout(form):
     widget, _root, _photo = form
+    widget._populate_validation(dict.fromkeys(widget._errors, "Required"))
     for left_key, right_key in (
         ("genre", "edition"),
         ("publisher", "page_count"),
@@ -144,8 +173,9 @@ def test_short_fields_use_the_approved_two_column_form_layout(form):
         left = widget._widgets[left_key].grid_info()
         right = widget._widgets[right_key].grid_info()
         assert left["row"] == right["row"]
-        assert widget._widgets[left_key].master is widget.body
-        assert widget._widgets[right_key].master is widget.body
+        panel = widget.physical_panel if left_key in ("format", "condition") else widget.bibliographic_panel
+        assert widget._widgets[left_key].master is panel
+        assert widget._widgets[right_key].master is panel
         assert int(widget._field_labels[left_key].grid_info()["column"]) == 0
         assert int(left["column"]) == 1
         assert int(widget._field_labels[right_key].grid_info()["column"]) == 2
@@ -155,7 +185,7 @@ def test_short_fields_use_the_approved_two_column_form_layout(form):
         for key in (left_key, right_key):
             field = widget._widgets[key].grid_info()
             error = widget._errors[key].grid_info()
-            assert widget._errors[key].master is widget.body
+            assert widget._errors[key].master is panel
             assert int(error["row"]) == int(field["row"]) + 1
             assert int(error["column"]) == int(field["column"])
 
@@ -207,7 +237,16 @@ def test_form_minimum_size_keeps_scrollable_content_reachable(form, resize_windo
     assert minimum_size == (960, 700)
     canvas = widget.body.master
     canvas.update_idletasks()
+    # Empty feedback rows now collapse. Exercise scrolling with all validation rows visible.
+    compact_height = widget.body.winfo_reqheight()
+    canvas.yview_moveto(1)
+    root.update()
+    assert widget.actions_panel.winfo_rooty() + widget.actions_panel.winfo_height() <= canvas.winfo_rooty() + canvas.winfo_height()
+    canvas.yview_moveto(0)
+    widget._populate_validation(dict.fromkeys(widget._errors, "Please correct this value."))
+    root.update()
     body_height = widget.body.winfo_reqheight()
+    assert body_height > compact_height
     viewport_height = canvas.winfo_height()
     assert body_height > 0
     assert viewport_height > 0
@@ -219,7 +258,7 @@ def test_form_minimum_size_keeps_scrollable_content_reachable(form, resize_windo
     input_widths = {widget._widgets[key].winfo_width() for key in short_keys}
     assert max(input_widths) - min(input_widths) <= 1
     short_row = int(widget._widgets["genre"].grid_info()["row"])
-    assert widget.body.grid_bbox(0, short_row, 1, 1)[2] == widget.body.grid_bbox(2, short_row, 1, 1)[2]
+    assert widget.bibliographic_panel.grid_bbox(0, short_row, 1, 1)[2] == widget.bibliographic_panel.grid_bbox(2, short_row, 1, 1)[2]
     for key in short_keys:
         error = widget._errors[key]
         assert int(error.cget("wraplength")) == error.winfo_width()
@@ -243,7 +282,7 @@ def test_form_minimum_size_keeps_scrollable_content_reachable(form, resize_windo
     for width, height in ((1120, max(850, expected_height + 24)), (1400, max(900, expected_height + 74))):
         _, actual_height = resize_window(widget, width, height)
         short_row = int(widget._widgets["genre"].grid_info()["row"])
-        assert widget.body.grid_bbox(0, short_row, 1, 1)[2] == widget.body.grid_bbox(2, short_row, 1, 1)[2]
+        assert widget.bibliographic_panel.grid_bbox(0, short_row, 1, 1)[2] == widget.bibliographic_panel.grid_bbox(2, short_row, 1, 1)[2]
         input_widths = {widget._widgets[key].winfo_width() for key in short_keys}
         assert max(input_widths) - min(input_widths) <= 1
         assert all(widget._errors[key].winfo_width() == widget._widgets[key].winfo_width() for key in short_keys)
@@ -284,6 +323,7 @@ def test_edit_form_uses_the_same_two_column_layout(form):
     assert int(edit._field_labels["genre"].grid_info()["row"]) == int(edit._widgets["genre"].grid_info()["row"])
     assert int(edit._widgets["genre"].grid_info()["column"]) == 1
     assert int(edit._widgets["edition"].grid_info()["column"]) == 3
+    edit._populate_validation({"genre": "Required"})
     assert int(edit._errors["genre"].grid_info()["row"]) == int(edit._widgets["genre"].grid_info()["row"]) + 1
     assert int(edit.photo_path_label.master.grid_info()["columnspan"]) == 3
     assert edit.actions_panel.master is edit.body
@@ -500,6 +540,7 @@ def test_photo_preview_and_manual_metadata_values_are_preserved(form, tmp_path):
     assert landscape_size[0] <= preview_size[0] and landscape_size[1] <= preview_size[1]
     assert landscape_size[0] / landscape_size[1] == pytest.approx(3 / 2, abs=0.01)
     assert landscape_size[0] == preview_size[0]
+    assert landscape_size[1] == preview_size[1]
 
     widget.geometry("1400x900")
     widget.update()
@@ -508,6 +549,12 @@ def test_photo_preview_and_manual_metadata_values_are_preserved(form, tmp_path):
     assert resized_landscape_size[0] <= resized_preview_size[0]
     assert resized_landscape_size[1] <= resized_preview_size[1]
     assert resized_landscape_size[0] / resized_landscape_size[1] == pytest.approx(3 / 2, abs=0.01)
+    assert resized_landscape_size[1] == resized_preview_size[1]
+    assert widget.metadata_status_panel.winfo_y() >= widget.photo_panel.winfo_height()
+    widget.set_photo(tmp_path / "missing.jpg")
+    widget.update()
+    assert widget.photo_preview.cget("text") == "Photo Preview Unavailable"
+    assert not widget.photo_preview.cget("image")
 
 
 def test_shortening_cancel_keeps_active_text_and_saved_versions_unchanged(form, monkeypatch):

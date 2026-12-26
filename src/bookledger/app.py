@@ -1564,7 +1564,8 @@ class BookLedgerApp(_WindowBase):
         if not row:
             self.status_var.set("That copy could not be found. Refresh and try again.")
             return
-        menu = tk.Menu(self, tearoff=0)
+        menu = tk.Menu(self, tearoff=0, background=self._surface, foreground=self._foreground,
+                       activebackground="#00766e", activeforeground="white", disabledforeground=self._muted)
         menu.add_command(label="View Details", command=lambda cid=copy_id: self.open_copy_details(cid))
         menu.add_command(
             label="Create Poster",

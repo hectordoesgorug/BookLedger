@@ -792,6 +792,7 @@ def test_context_menu_has_approved_options_order_and_disabled_current_status(mon
         def __init__(self, *_args, **_kwargs):
             self.entries = []
             captured["menu"] = self
+            captured["colors"] = _kwargs
 
         def add_command(self, **kwargs):
             self.entries.append(kwargs)
@@ -805,6 +806,7 @@ def test_context_menu_has_approved_options_order_and_disabled_current_status(mon
     monkeypatch.setattr(app_module.tk, "Menu", FakeMenu)
     row = {"copy_id": 42, "copy_code": "BL-000042", "title": "A Book", "status": "Listed"}
     subject = SimpleNamespace(
+        _surface="#213142", _foreground="#edf3fa", _muted="#bfd0df",
         catalog=SimpleNamespace(get_copy=lambda copy_id: row if copy_id == 42 else None),
         status_var=SimpleNamespace(set=lambda _text: None),
         open_copy_details=lambda copy_id: captured.setdefault("view", copy_id),
@@ -815,6 +817,9 @@ def test_context_menu_has_approved_options_order_and_disabled_current_status(mon
     )
     BookLedgerApp.show_copy_context_menu(subject, 42, 10, 20)
     menu = captured["menu"]
+    assert captured["colors"] == dict(tearoff=0, background="#213142", foreground="#edf3fa",
+                                      activebackground="#00766e", activeforeground="white",
+                                      disabledforeground="#bfd0df")
     assert [entry["label"] for entry in menu.entries] == [
         "View Details", "Create Poster", "Mark as Available", "Mark as Listed",
         "Mark as Not for Sale", "Mark as Sold", "Edit Book", "Delete Book",
@@ -2383,6 +2388,7 @@ def test_sold_copy_context_menu_disables_create_poster(monkeypatch):
     menu = Menu()
     monkeypatch.setattr(app_module.tk, "Menu", lambda *_args, **_kwargs: menu)
     subject = SimpleNamespace(
+        _surface="white", _foreground="black", _muted="gray",
         catalog=SimpleNamespace(get_copy=lambda _copy_id: {"copy_id": 7, "status": "Sold"}),
         status_var=SimpleNamespace(set=lambda _value: None),
     )

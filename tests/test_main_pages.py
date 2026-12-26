@@ -350,6 +350,9 @@ def _check_filter_popups(app):
 
 def _check_popups(app, combos):
     for combo in combos:
+        # Settle focus and any pending layout changes before posting the native popup.
+        combo.focus_force()
+        app.update()
         previous = combo.get()
         app.tk.call("ttk::combobox::Post", combo)
         try:
@@ -412,9 +415,33 @@ def _check_dialogs(app, monkeypatch, theme):
     def button(dialog, name):
         return next(w for w in descendants(dialog) if isinstance(w, ttk.Button) and w.cget("text") == name)
 
+    with monkeypatch.context() as patch:
+        opened = Mock()
+        patch.setattr(app.catalog, "get_copy", lambda copy_id: {"status": "Listed"} if copy_id == 42 else None)
+        patch.setattr(app, "open_copy_details", opened)
+        menus = []
+        patch.setattr(tk.Menu, "tk_popup", lambda menu, x, y: menus.append(menu))
+        app.show_copy_context_menu(42, 10, 20)
+        menu, = menus
+        for key, color in (("background", app._surface), ("foreground", app._foreground),
+                           ("activebackground", "#00766e"), ("activeforeground", "white"),
+                           ("disabledforeground", app._muted)):
+            assert str(menu.cget(key)) == color
+        assert menu.entrycget(3, "state") == "disabled"
+        menu.invoke(0)
+        opened.assert_called_once_with(42)
+        menu.destroy()
+
     app.open_add_form()
     form = latest()
     form.geometry("960x700+0+0")
+    app.update()
+    assert form._widgets["title"].master == form.bibliographic_panel
+    assert form._widgets["format"].master == form.physical_panel
+    assert form.bibliographic_panel.winfo_y() + form.bibliographic_panel.winfo_height() < form.physical_panel.winfo_y()
+    assert form.actions_panel.winfo_y() > form.physical_panel.winfo_y() + form.physical_panel.winfo_height()
+    for action in (form.save_button, form.refresh_button, form.clear_button, form.cancel_button):
+        assert action.cget("image") and action.winfo_width() >= action.winfo_reqwidth()
     form._populate_validation({"title": "Title is required.", "format": "Format is required."})
     form._set_provider_status("Open Library", "Lookup failed")
     app.update()
