@@ -4,6 +4,8 @@
 
 Dashboard, Catalog and Inventory now share navy navigation, teal primary actions and themed workspace surfaces. Dashboard shows six compact metrics and uses the Inventory table style for recent copies. Catalog groups sorting with filters, places the permanent Copy ID beside the ordinal and uses a compact genre badge. The preview area and empty space below cards follow the active theme.
 
+At 96 DPI, Catalog cards are 190 pixels wide with 166 by 249 pixel portrait previews and 12 pixels between cards. The grid uses the available canvas width after the scrollbar. Photos fit the preview without cropping, and the original files stay unchanged. Long copy labels can stack above the permanent ID.
+
 Local Windows review covered Clam, Flatly, Light and Dark at 96 DPI. Owner visual acceptance and higher physical DPI checks remain open.
 
 The Catalog emphasizes each copy's cover, title, author, theme-compatible genre label, and active-record ordinal (`Copy X of Y`); price remains available in Inventory, details, sales, reports, and sorting. Ordinals are calculated from active copies attached to the same bibliographic record and stable local Copy IDs; search and filters do not alter the total, and Trash or pending storage operations are excluded. Inventory retains its native sortable Treeview, all columns and actions, prices, Copy IDs, and existing filters. No schema, migration, business-rule, Android, pairing, packaging, or release changes are part of this UI work. Automated results and native review limitations are recorded in [TEST_REPORT.md](TEST_REPORT.md).

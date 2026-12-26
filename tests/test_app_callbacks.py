@@ -878,14 +878,14 @@ def test_catalog_grid_reflows_fixed_width_cards_when_width_changes():
         catalog_cards=Cards(),
     )
 
-    for width, columns in ((791, 2), (792, 3), (1056, 4)):
+    for width, columns in ((403, 1), (404, 2), (605, 2), (606, 3), (807, 3), (808, 4), (1009, 4), (1010, 5)):
         BookLedgerApp._layout_catalog_cards(subject, width)
         assert subject._catalog_grid_columns == columns
         assert [(card.positions[-1]["row"], card.positions[-1]["column"]) for card in subject._catalog_card_widgets] == [
             divmod(index, columns) for index in range(5)
         ]
 
-    BookLedgerApp._layout_catalog_cards(subject, 700)
+    BookLedgerApp._layout_catalog_cards(subject, 600)
     assert [card.positions[-1]["column"] for card in subject._catalog_card_widgets] == [0, 1, 0, 1, 0]
     assert subject._catalog_grid_columns == 2
 
@@ -931,8 +931,8 @@ def test_catalog_grid_renders_fixed_width_cards_left_aligned_at_responsive_sizes
         widgets = []
         for index in range(4):
             card = ttk.LabelFrame(cards, text=f"BL-{index + 1}", width=CATALOG_CARD_WIDTH, padding=8)
-            tk.Frame(card, width=CATALOG_CARD_WIDTH - 40, height=180).pack(fill="x")
-            ttk.Label(card, text="A book title", wraplength=CATALOG_CARD_WIDTH - 40).pack(anchor="w")
+            tk.Frame(card, width=166, height=249).pack(fill="x")
+            ttk.Label(card, text="A book title", wraplength=162).pack(anchor="w")
             widgets.append(card)
         subject._catalog_card_widgets = widgets
         for card in widgets:
@@ -940,20 +940,21 @@ def test_catalog_grid_renders_fixed_width_cards_left_aligned_at_responsive_sizes
         BookLedgerApp._layout_catalog_cards(subject, canvas.winfo_width())
         root.update()
 
-        for width, height, desired_columns in ((1000, 650, 2), (740, 520, 1), (1280, 800, 3)):
+        for width, height in ((1000, 650), (740, 520), (620, 520), (1280, 800)):
             actual_width, _ = resize_window(root, width, height, "+0+0")
             cell_width = CATALOG_CARD_WIDTH + app_module.CATALOG_CARD_GAP
             # The fixed sidebar, container padding and scrollbar consume the remaining width.
             assert sidebar.winfo_width() == 210
             expected_viewport = actual_width - 210 - 44 - scrollbar.winfo_width()
+            assert scrollbar.winfo_ismapped()
             assert canvas.winfo_width() == expected_viewport
             expected_columns = max(1, expected_viewport // cell_width)
-            if actual_width == width:
-                assert expected_columns == desired_columns
+            assert expected_columns == max(1, expected_viewport // 202)
             assert subject._catalog_grid_columns == expected_columns
             assert cards.winfo_width() == canvas.winfo_width()
             assert all(abs(card.winfo_width() - CATALOG_CARD_WIDTH) <= 1 for card in widgets)
             for index, card in enumerate(widgets):
+                assert card.winfo_x() + card.winfo_width() <= expected_viewport
                 row, column = divmod(index, expected_columns)
                 assert (int(card.grid_info()["row"]), int(card.grid_info()["column"])) == (row, column)
                 assert abs(card.winfo_x() - (column * cell_width + app_module.CATALOG_CARD_GAP // 2)) <= 1
@@ -975,30 +976,30 @@ def test_catalog_cards_keep_equal_text_and_overall_heights_for_long_values():
         parent = ttk.Frame(root)
         parent.pack()
         title_height = BookLedgerApp._catalog_two_line_height(
-            parent, title_font, CATALOG_CARD_WIDTH - 40
+            parent, title_font, 162
         )
         author_height = BookLedgerApp._catalog_two_line_height(
-            parent, author_font, CATALOG_CARD_WIDTH - 40
+            parent, author_font, 162
         )
 
         def make_card(title, author):
             card = ttk.LabelFrame(parent, text="BL-000001", padding=8, width=CATALOG_CARD_WIDTH)
-            art = tk.Frame(card, width=CATALOG_CARD_WIDTH - 40, height=180)
+            art = tk.Frame(card, width=166, height=249)
             art.pack(fill="x", pady=(0, 7))
             art.pack_propagate(False)
             title_label = BookLedgerApp._catalog_text_block(
                 card,
-                truncate_to_two_lines(title, CATALOG_CARD_WIDTH - 40, title_font.measure),
+                truncate_to_two_lines(title, 162, title_font.measure),
                 title_font,
-                CATALOG_CARD_WIDTH - 40,
+                162,
                 title_height,
             )
             ttk.Label(card, text="Copy 1 of 3", foreground="#596579").pack(anchor="w", pady=(2, 0))
             author_label = BookLedgerApp._catalog_text_block(
                 card,
-                truncate_to_two_lines(author, CATALOG_CARD_WIDTH - 40, author_font.measure),
+                truncate_to_two_lines(author, 162, author_font.measure),
                 author_font,
-                CATALOG_CARD_WIDTH - 40,
+                162,
                 author_height,
                 foreground="#64748b",
                 pady=(2, 5),
@@ -1029,12 +1030,14 @@ def test_catalog_cards_keep_equal_text_and_overall_heights_for_long_values():
         root.destroy()
 
 
-def test_catalog_card_shows_identity_hierarchy_and_no_price():
+@pytest.mark.parametrize("dpi", [96, 144])
+def test_catalog_card_shows_identity_hierarchy_and_no_price(dpi, tmp_path):
     try:
         root = tk.Tk()
     except tk.TclError as exc:
         pytest.skip(f"Tk catalog-card rendering requires a display: {exc}")
     try:
+        root.tk.call("tk", "scaling", dpi / 72)
         cards = ttk.Frame(root)
         cards.pack()
         style = ttk.Style(root)
@@ -1049,12 +1052,13 @@ def test_catalog_card_shows_identity_hierarchy_and_no_price():
         subject._catalog_text_block = BookLedgerApp._catalog_text_block
         subject._fix_catalog_card_geometry = BookLedgerApp._fix_catalog_card_geometry
         subject._physical_copy_label = BookLedgerApp._physical_copy_label
-        subject._load_catalog_thumbnail = lambda *_args: (_ for _ in ()).throw(OSError("missing test cover"))
+        subject._load_catalog_thumbnail = BookLedgerApp._load_catalog_thumbnail
+        Image.new("RGB", (400, 600), "blue").save(tmp_path / "portrait.png")
         subject._queue_catalog_layout = lambda *_args: None
         subject.theme_style = style
         BookLedgerApp._configure_style(subject)
-        subject._card_surface = lambda parent: BookLedgerApp._card_surface(subject, parent)
-        subject.paths = SimpleNamespace(data=Path("."))
+        subject._card_surface = lambda parent, padding: BookLedgerApp._card_surface(subject, parent, padding)
+        subject.paths = SimpleNamespace(data=tmp_path)
         subject.open_copy_details = lambda *_args: None
         subject.show_copy_context_menu = lambda *_args: None
         row = {
@@ -1074,6 +1078,7 @@ def test_catalog_card_shows_identity_hierarchy_and_no_price():
             **row,
             "copy_id": 8,
             "copy_code": "BL-000008",
+            "photo_path": "portrait.png",
             "display_copy_number": 2,
             "title": "An exceptionally long title for a representative physical book record " * 2,
             "author": "A very long author name containing several contributors and editors " * 2,
@@ -1098,19 +1103,38 @@ def test_catalog_card_shows_identity_hierarchy_and_no_price():
         collect(card)
         assert texts[-2] == "BL-000007"
         assert card.cget("background") == subject._surface
-        assert any("The Brothers Karamazov" in text for text in texts)
-        assert any("Fyodor Dostoevsky" in text for text in texts)
+        assert "Photo Unavailable" in texts
+        art = card.winfo_children()[0]
+        assert art.cget("background") == subject._preview
+        width, _, preview = BookLedgerApp._catalog_dimensions(root.winfo_fpixels("1i"))
+        assert (card.winfo_width(), art.winfo_width(), art.winfo_height()) == (width, *preview)
+        assert art.winfo_x() * 2 + art.winfo_width() == card.winfo_width()
+        portrait = subject._catalog_card_widgets[1].winfo_children()[0].winfo_children()[0]
+        assert (portrait.winfo_x(), portrait.winfo_y()) == (0, 0)
+        assert (portrait.winfo_width(), portrait.winfo_height()) == preview
+        assert len(subject._catalog_images) == 1
+        assert any("The Brothers Karamazov" in " ".join(text.split()) for text in texts)
+        assert any("Fyodor Dostoevsky" in " ".join(text.split()) for text in texts)
         assert any("Literary Fiction" in text for text in texts)
         assert texts[-1] == "Copy 1 of 3"
         assert not any("1234.56" in text or "Price" in text for text in texts)
         genre_label = next(widget for widget in widgets if isinstance(widget, tk.Label) and "Literary Fiction" in widget.cget("text"))
         assert genre_label.winfo_width() < card.winfo_width() * 0.75
         assert genre_label.cget("background") != style.lookup("TFrame", "background")
-        assert card.winfo_width() == CATALOG_CARD_WIDTH
-        assert {item.winfo_width() for item in subject._catalog_card_widgets} == {CATALOG_CARD_WIDTH}
+        assert card.winfo_width() == width
+        assert {item.winfo_width() for item in subject._catalog_card_widgets} == {width}
         assert len({item.winfo_height() for item in subject._catalog_card_widgets}) == 1
         long_labels = [widget.cget("text") for widget in subject._catalog_card_widgets[1].winfo_children() if isinstance(widget, tk.Label)]
         assert any("Custom Genre" in label for label in long_labels)
+        for item in subject._catalog_card_widgets:
+            for child in item.winfo_children():
+                assert child.winfo_x() + child.winfo_width() <= item.winfo_width()
+                assert child.winfo_y() + child.winfo_height() <= item.winfo_height()
+        opened = []
+        subject.show_copy_context_menu = lambda copy_id, *_: opened.append(copy_id)
+        for item in subject._catalog_card_widgets:
+            item.winfo_children()[0].winfo_children()[0].event_generate("<Button-3>")
+        assert opened == [7, 8]
     finally:
         root.destroy()
 
@@ -1274,7 +1298,7 @@ def test_catalog_thumbnail_preserves_existing_resize_and_status_output(tmp_path,
         with Image.open(path) as source:
             expected = source.convert("RGB")
             expected.thumbnail(
-                (CATALOG_CARD_WIDTH - 52, 170), Image.Resampling.LANCZOS
+                (166, 249), Image.Resampling.LANCZOS
             )
             expected = BookLedgerApp._sold_thumbnail(expected, status)
 
@@ -1283,6 +1307,35 @@ def test_catalog_thumbnail_preserves_existing_resize_and_status_output(tmp_path,
         assert actual.size == expected.size
         assert actual.mode == "RGB"
         assert actual.tobytes() == expected.tobytes()
+
+
+@pytest.mark.parametrize(("dpi", "width", "preview"), [
+    (96, 190, (166, 249)), (120, 238, (208, 312)), (144, 284, (248, 372)), (192, 380, (332, 498)),
+])
+def test_catalog_dimensions_scale_as_portrait(dpi, width, preview):
+    card, gap, size = BookLedgerApp._catalog_dimensions(dpi)
+    assert (card, size) == (width, preview)
+    assert size[0] * 3 == size[1] * 2
+    assert gap % 2 == 0 and card > size[0]
+
+
+@pytest.mark.parametrize(("original", "expected"), [
+    ((400, 600), (166, 249)), ((600, 300), (166, 83)), ((450, 450), (166, 166)),
+    ((100, 600), (41, 249)), ((20, 30), (166, 249)), ((800, 40), (166, 8)),
+])
+def test_catalog_thumbnail_fits_without_cropping_or_changing_source(tmp_path, original, expected):
+    path = tmp_path / "book.png"
+    image = Image.new("RGB", original, "white")
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((0, 0, original[0] - 1, original[1] - 1), outline="black", width=max(2, min(original) // 5))
+    image.save(path)
+    stored = path.read_bytes()
+    result = BookLedgerApp._load_catalog_thumbnail(path, "Available")
+    assert result.size == expected
+    for x in (0, result.width - 1):
+        for y in (0, result.height - 1):
+            assert max(result.getpixel((x, y))) < 30
+    assert path.read_bytes() == stored
 
 
 def test_hover_tooltip_is_screen_clamped_and_stays_outside_parent_layout(monkeypatch):

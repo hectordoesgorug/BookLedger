@@ -824,3 +824,27 @@ On Windows with Python 3.14.6, Tk 8.6 and ttkbootstrap 2.2.3, a local disposable
 The Catalog showed three columns at the larger size and two at the smaller size. Cards were 250 pixels wide with compact badges and readable copy details. Empty and single-result captures confirmed Dark workspace continuity. Inventory retained its horizontal scrollbar and visible selection. The six Dashboard values and four quick actions fit both captures. The local gallery contains 56 images, including eight additional filtered views.
 
 The display reported 96 DPI. Simulated Tk scaling and client limits do not establish physical high-DPI behavior. Higher Windows scaling, hosted CI and owner visual approval remain pending.
+
+## v2.0.0 development - Portrait Catalog previews
+
+### Local desktop tests
+
+| PowerShell command from the repository root | Result |
+| --- | --- |
+| `.venv/Scripts/python.exe -m pytest tests/test_app_callbacks.py tests/test_catalog_card_text.py tests/test_catalog.py tests/test_genre_colors.py tests/test_status_colors.py -q -ra --tb=short --junitxml=build/focused82.xml` | 193 passed, 2 skipped, 0 failed. Tk startup skipped the About footer and one Catalog grid case. |
+| `.venv/Scripts/python.exe -m pytest -q -ra --tb=short --junitxml=build/catalog82.xml` | 713 passed, 17 skipped, 0 failed. Both previously skipped cases passed. All skips were provider diagnostics requiring `ttk/sizegrip.tcl`. |
+| `.venv/Scripts/python.exe -m compileall -q src tests`, `.venv/Scripts/python.exe -m pip check`, `git diff --check` | Passed. |
+
+The initial focused run had 189 passes, 2 skips and 3 failures. Both new 620-pixel window cases exposed a hidden scrollbar. Packing the scrollbar before the canvas fixed the layout. Pillow rounded a narrow test image to 41 pixels wide at 249 pixels high, so the test now checks that exact size. A native edge check also caught a one-pixel vertical shift for full-height covers. Positioning by half the remaining space kept all edges inside the preview.
+
+### Windows Catalog measurements
+
+The same 16 disposable records were used before and after. At 96 DPI the old 250 by 347 pixel cards had a measured 228 by 180 preview because the frame expanded horizontally. The revised cards measured 190 by 417 with a 166 by 249 preview, 12-pixel gaps and equal heights across the grid. Height depends on the longest displayed content.
+
+| Client area | Clam canvas width | Flatly, Light and Dark canvas width | Columns before | Columns after |
+| --- | ---: | ---: | ---: | ---: |
+| 1000 by 650 | 739 | 746 | 2 | 3 |
+| 1280 by 830 | 1019 | 1026 | 3 | 5 |
+| 1920 by 1009 maximized | 1659 | 1666 | 6 | 8 |
+
+The 32 local comparison captures include all four themes and the bottom of the maximized grid. Checks covered portrait, landscape, square, narrow and missing photos, sold and locked copies, duplicate records, long text and Copy IDs. The harness checked image bounds and centering, uniform card heights and horizontal containment. Automated tests exercised scaled dimensions and simulated Tk scaling. Physical Windows scaling above 96 DPI, hosted CI and owner acceptance remain unverified.

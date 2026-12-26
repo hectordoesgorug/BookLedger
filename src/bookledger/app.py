@@ -62,8 +62,9 @@ from bookledger.services.single_instance import (
 )
 from bookledger.ui.status_colors import ERROR_COLOR, INVENTORY_STATUS_COLORS, NEUTRAL_COLOR, SUCCESS_COLOR, WARNING_COLOR, status_message_color, status_color_for_theme
 
-CATALOG_CARD_WIDTH = 250
-CATALOG_CARD_GAP = 14
+CATALOG_CARD_WIDTH = 190
+CATALOG_CARD_GAP = 12
+CATALOG_PREVIEW_SIZE = (166, 249)
 NAVIGATION_ITEMS = (
     ("Dashboard", "icon-dashboard.svg", "⌂"),
     ("Catalog", "icon-catalog.svg", "▤"),
@@ -1045,8 +1046,8 @@ class BookLedgerApp(_WindowBase):
         self.catalog_canvas = tk.Canvas(parent, highlightthickness=0, background=self._page_bg)
         scrollbar = ttk.Scrollbar(parent, orient="vertical", command=self.catalog_canvas.yview)
         self.catalog_canvas.configure(yscrollcommand=scrollbar.set)
-        self.catalog_canvas.pack(side="left", fill="both", expand=True)
         scrollbar.pack(side="right", fill="y")
+        self.catalog_canvas.pack(side="left", fill="both", expand=True)
         self.catalog_cards = ttk.Frame(self.catalog_canvas, style="Workspace.TFrame")
         self._catalog_window = self.catalog_canvas.create_window((0, 0), window=self.catalog_cards, anchor="nw")
         canvas = self.catalog_canvas
@@ -1086,10 +1087,19 @@ class BookLedgerApp(_WindowBase):
             return
         self._layout_catalog_cards(canvas.winfo_width())
 
+    @staticmethod
+    def _catalog_dimensions(dpi):
+        # Round in pairs so the preview stays exactly 2:3 with symmetric insets.
+        scale = dpi / 96
+        unit = round(CATALOG_PREVIEW_SIZE[0] * scale / 2)
+        return (2 * round(CATALOG_CARD_WIDTH * scale / 2),
+                2 * round(CATALOG_CARD_GAP * scale / 2), (2 * unit, 3 * unit))
+
     def _layout_catalog_cards(self, available_width):
         if not self._catalog_card_widgets:
             return
-        cell_width = CATALOG_CARD_WIDTH + CATALOG_CARD_GAP
+        card_width, gap, _ = getattr(self, "_catalog_sizes", BookLedgerApp._catalog_dimensions(96))
+        cell_width = card_width + gap
         columns = max(1, int(max(available_width, 1) // cell_width))
         content_width = max(max(available_width, 1), columns * cell_width)
         canvas = getattr(self, "catalog_canvas", None)
@@ -1103,7 +1113,7 @@ class BookLedgerApp(_WindowBase):
             self.catalog_cards.grid_columnconfigure(column, weight=0, uniform="")
         self._catalog_grid_columns = columns
         for index, card in enumerate(self._catalog_card_widgets):
-            card.grid(row=index // columns, column=index % columns, sticky="nw", padx=CATALOG_CARD_GAP // 2, pady=7)
+            card.grid(row=index // columns, column=index % columns, sticky="nw", padx=gap // 2, pady=gap // 2)
 
     def _render_catalog_cards(self, rows):
         for child in self.catalog_cards.winfo_children():
@@ -1111,6 +1121,9 @@ class BookLedgerApp(_WindowBase):
         self._catalog_images = []
         self._catalog_card_widgets = []
         self._catalog_grid_columns = 0
+        self._catalog_sizes = BookLedgerApp._catalog_dimensions(self.catalog_canvas.winfo_fpixels("1i"))
+        card_width, _, preview = self._catalog_sizes
+        text_width = preview[0] - 4
         if not hasattr(self, "_catalog_title_font"):
             self._catalog_title_font = tkfont.Font(
                 root=self, family="Segoe UI", size=12, weight="bold"
@@ -1118,25 +1131,27 @@ class BookLedgerApp(_WindowBase):
             self._catalog_genre_font = tkfont.Font(root=self, family="Segoe UI", size=9, weight="bold")
             self._catalog_author_font = tkfont.Font(root=self, family="Segoe UI", size=10)
         title_area_height = self._catalog_two_line_height(
-            self.catalog_cards, self._catalog_title_font, CATALOG_CARD_WIDTH - 40
+            self.catalog_cards, self._catalog_title_font, text_width
         )
         author_area_height = self._catalog_two_line_height(
-            self.catalog_cards, self._catalog_author_font, CATALOG_CARD_WIDTH - 40
+            self.catalog_cards, self._catalog_author_font, text_width
         )
         for row in rows:
-            card = self._card_surface(self.catalog_cards)
+            card = self._card_surface(self.catalog_cards, padding=(card_width - preview[0]) // 2 - 1)
             self._catalog_card_widgets.append(card)
-            art = tk.Frame(card, width=CATALOG_CARD_WIDTH - 40, height=180, background=self._preview)
-            art.pack(fill="x", pady=(0, 7))
+            art = tk.Frame(card, width=preview[0], height=preview[1], background=self._preview)
+            art.pack(pady=(0, 6))
             art.pack_propagate(False)
             photo_path = Path(row["photo_path"])
             if not photo_path.is_absolute():
                 photo_path = self.paths.data / photo_path
             try:
-                photo = ImageTk.PhotoImage(self._load_catalog_thumbnail(photo_path, row["status"]))
+                photo = ImageTk.PhotoImage(self._load_catalog_thumbnail(photo_path, row["status"], preview), master=art)
                 self._catalog_images.append(photo)
-                image_label = tk.Label(art, image=photo, background=self._preview)
-                image_label.place(relx=0.5, rely=0.5, anchor="center")
+                image_label = tk.Label(art, image=photo, background=self._preview, bd=0, padx=0, pady=0, highlightthickness=0)
+                # Tk rounds the midpoint of an odd-height frame up by one pixel.
+                image_label.place(x=(preview[0] - photo.width()) // 2,
+                                  y=(preview[1] - photo.height()) // 2)
             except (OSError, tk.TclError):
                 tk.Label(art, text="Photo Unavailable", background=self._preview, foreground=self._muted).place(relx=0.5, rely=0.5, anchor="center")
             decoration = self._catalog_thumbnail_indicator(row["status"])
@@ -1146,24 +1161,24 @@ class BookLedgerApp(_WindowBase):
                 self._add_not_for_sale_lock(art)
             title = truncate_to_two_lines(
                 catalog_display_title(row["title"], row.get("subtitle")),
-                CATALOG_CARD_WIDTH - 40,
+                text_width,
                 self._catalog_title_font.measure,
             )
             self._catalog_text_block(
                 card,
                 title,
                 self._catalog_title_font,
-                CATALOG_CARD_WIDTH - 40,
+                text_width,
                 title_area_height if "\n" in title else 0,
             )
             author = truncate_to_two_lines(
-                row["author"], CATALOG_CARD_WIDTH - 40, self._catalog_author_font.measure
+                row["author"], text_width, self._catalog_author_font.measure
             )
             self._catalog_text_block(
                 card,
                 author,
                 self._catalog_author_font,
-                CATALOG_CARD_WIDTH - 40,
+                text_width,
                 author_area_height if "\n" in author else 0,
                 foreground=self._muted,
                 pady=(0, 4),
@@ -1172,7 +1187,7 @@ class BookLedgerApp(_WindowBase):
                 row.get("genre", ""), self.theme_style.theme_use()
             )
             genre_text = truncate_to_two_lines(
-                row.get("genre", ""), CATALOG_CARD_WIDTH - 54, self._catalog_genre_font.measure
+                row.get("genre", ""), text_width - 14, self._catalog_genre_font.measure
             ) or "Uncategorized"
             genre = tk.Label(
                 card,
@@ -1182,15 +1197,21 @@ class BookLedgerApp(_WindowBase):
                 foreground=genre_foreground,
                 anchor="w",
                 justify="left",
-                wraplength=CATALOG_CARD_WIDTH - 54,
+                wraplength=text_width - 14,
                 padx=7,
                 pady=3,
             )
             genre.pack(anchor="w")
             footer = ttk.Frame(card, style="Card.TFrame")
             footer.pack(fill="x", pady=(6, 0))
-            ttk.Label(footer, text=row["copy_code"], style="Detail.TLabel").pack(side="right")
-            ttk.Label(footer, text=self._physical_copy_label(row), style="Detail.TLabel").pack(side="left")
+            code = ttk.Label(footer, text=row["copy_code"], style="Detail.TLabel")
+            ordinal = ttk.Label(footer, text=self._physical_copy_label(row), style="Detail.TLabel")
+            if code.winfo_reqwidth() + ordinal.winfo_reqwidth() + 4 > preview[0]:
+                ordinal.pack(anchor="w")
+                code.pack(anchor="w")
+            else:
+                code.pack(side="right")
+                ordinal.pack(side="left")
 
             def bind_card(widget, copy_id=row["copy_id"]):
                 widget.bind("<Double-Button-1>", lambda _event: self.open_copy_details(copy_id))
@@ -1202,7 +1223,7 @@ class BookLedgerApp(_WindowBase):
             self.catalog_cards.update_idletasks()
             height = max(card.winfo_reqheight() for card in self._catalog_card_widgets)
             for card in self._catalog_card_widgets:
-                self._fix_catalog_card_geometry(card, height)
+                self._fix_catalog_card_geometry(card, height, card_width)
         self._queue_catalog_layout(self.catalog_canvas)
 
     @staticmethod
@@ -1242,12 +1263,12 @@ class BookLedgerApp(_WindowBase):
         return label
 
     @staticmethod
-    def _fix_catalog_card_geometry(card, height=None):
+    def _fix_catalog_card_geometry(card, height=None, width=CATALOG_CARD_WIDTH):
         # Card contents use pack(), which otherwise overrides the configured width.
         if height is None:
             card.update_idletasks()
             height = card.winfo_reqheight()
-        card.configure(width=CATALOG_CARD_WIDTH, height=height)
+        card.configure(width=width, height=height)
         card.pack_propagate(False)
 
     @staticmethod
@@ -1294,12 +1315,15 @@ class BookLedgerApp(_WindowBase):
         return Image.blend(image, gray_overlay, 0.48)
 
     @staticmethod
-    def _load_catalog_thumbnail(photo_path, status):
+    def _load_catalog_thumbnail(photo_path, status, size=CATALOG_PREVIEW_SIZE):
         with Image.open(photo_path) as source:
             image = source if source.mode == "RGB" else source.convert("RGB")
             image.load()
-            image.thumbnail((CATALOG_CARD_WIDTH - 52, 170), Image.Resampling.LANCZOS)
-            image = image.copy()
+            if image.width < size[0] and image.height < size[1]:
+                image = ImageOps.contain(image, size, Image.Resampling.LANCZOS)
+            else:
+                image.thumbnail(size, Image.Resampling.LANCZOS)
+                image = image.copy()
         return BookLedgerApp._sold_thumbnail(image, status)
 
     @staticmethod
