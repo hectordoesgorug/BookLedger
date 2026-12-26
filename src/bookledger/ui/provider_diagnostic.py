@@ -9,7 +9,7 @@ from tkinter import ttk
 from bookledger.provider_registry import PROVIDER_REGISTRY
 from bookledger.resources import apply_application_icon
 from bookledger.services.metadata_contract import MetadataResult, failure_kind
-from bookledger.ui.status_colors import ERROR_COLOR, NEUTRAL_COLOR, SUCCESS_COLOR, status_message_color
+from bookledger.ui.status_colors import ERROR_COLOR, NEUTRAL_COLOR, SUCCESS_COLOR, status_color_for_theme, status_message_color
 
 
 DIAGNOSTIC_TIMEOUT_SECONDS = 5.0
@@ -124,6 +124,7 @@ class _MetadataProviderTestView:
 
     def _initialize_test_view(self, parent, *, google_books_api_key="", credentials=None, providers=None, embedded=False):
         self._embedded = embedded
+        self._status_theme = ttk.Style(parent).theme_use() if embedded else ""
         self._providers = tuple(
             descriptor for descriptor in (providers if providers is not None else PROVIDER_REGISTRY)
         )
@@ -153,8 +154,23 @@ class _MetadataProviderTestView:
         self.bind("<Destroy>", self._on_destroy, add="+")
         self._poll_after_id = self.after(40, self._poll_worker_results)
 
+    def _refresh_colors(self, _event):
+        theme = ttk.Style(self).theme_use()
+        if theme == self._status_theme:
+            return
+        palette = {self._color(c): status_color_for_theme(c, theme)
+                   for c in (SUCCESS_COLOR, ERROR_COLOR, NEUTRAL_COLOR)}
+        for label in (self.validation_label, self.overall_status_label, self.fetch_time_label,
+                      *self._field_status_labels.values()):
+            color = str(label.cget("foreground"))
+            label.configure(foreground=palette.get(color, color))
+        self._status_theme = theme
+
+    def _color(self, color):
+        return status_color_for_theme(color, self._status_theme)
+
     def _build(self):
-        frame = ttk.Frame(self, padding=16)
+        frame = ttk.Frame(self, padding=2 if self._embedded else 16)
         frame.pack(fill="both", expand=True)
         frame.columnconfigure(1, weight=1)
 
@@ -173,7 +189,7 @@ class _MetadataProviderTestView:
         self.isbn_entry.grid(row=1, column=1, sticky="ew", pady=4)
         self.isbn_entry.bind("<KeyRelease>", lambda _event: self.validation_var.set(""))
 
-        self.validation_label = ttk.Label(frame, textvariable=self.validation_var, foreground="#b42318")
+        self.validation_label = ttk.Label(frame, textvariable=self.validation_var, foreground=self._color(ERROR_COLOR))
         self.validation_label.grid(row=2, column=0, columnspan=2, sticky="w", pady=(0, 4))
 
         fields = ttk.LabelFrame(frame, text="Field Results", padding=(12, 8))
@@ -182,7 +198,7 @@ class _MetadataProviderTestView:
         for row, (label, _field) in enumerate(FIELD_DEFINITIONS):
             ttk.Label(fields, text=label).grid(row=row, column=0, sticky="w", padx=(0, 20), pady=2)
             status_var = tk.StringVar(value="—")
-            status_label = ttk.Label(fields, textvariable=status_var, foreground=FIELD_COLORS["—"])
+            status_label = ttk.Label(fields, textvariable=status_var, foreground=self._color(FIELD_COLORS["—"]))
             status_label.grid(row=row, column=1, sticky="w", pady=2)
             self._field_status_vars[label] = status_var
             self._field_status_labels[label] = status_label
@@ -196,12 +212,12 @@ class _MetadataProviderTestView:
         self.overall_status_var.trace_add(
             "write",
             lambda *_args: self.overall_status_label.configure(
-                foreground=status_message_color(self.overall_status_var.get())
+                foreground=self._color(status_message_color(self.overall_status_var.get()))
             ),
         )
-        self.overall_status_label.configure(foreground=status_message_color(self.overall_status_var.get()))
+        self.overall_status_label.configure(foreground=self._color(status_message_color(self.overall_status_var.get())))
         ttk.Label(summary, text="Fetch Time").grid(row=1, column=0, sticky="w", padx=(0, 10), pady=3)
-        self.fetch_time_label = ttk.Label(summary, textvariable=self.fetch_time_var, foreground="#64748b")
+        self.fetch_time_label = ttk.Label(summary, textvariable=self.fetch_time_var, foreground=self._color(NEUTRAL_COLOR))
         self.fetch_time_label.grid(row=1, column=1, sticky="w", pady=3)
 
         controls = ttk.Frame(frame)
@@ -211,7 +227,23 @@ class _MetadataProviderTestView:
         self.clear_button = ttk.Button(controls, text="Clear", command=self.clear)
         self.clear_button.pack(side="left", padx=(8, 0))
         self.close_button = None
-        if not self._embedded:
+        if self._embedded:
+            self.configure(style="Card.TFrame")
+            self.validation_label.configure(wraplength=235)
+            self.overall_status_label.configure(wraplength=135)
+            self.bind("<<ThemeChanged>>", self._refresh_colors, add="+")
+            for group in (frame, summary, controls):
+                group.configure(style="Card.TFrame")
+            fields.configure(style="Settings.TLabelframe")
+            for group in (frame, summary, fields):
+                for child in group.winfo_children():
+                    if isinstance(child, ttk.Label):
+                        child.configure(style="Intake.TLabel")
+            self.provider_combo.configure(style="Library.TCombobox", width=15)
+            self.isbn_entry.configure(style="Search.TEntry", width=14)
+            self.test_button.configure(style="Intake.LibraryPrimary.TButton")
+            self.clear_button.configure(style="Filter.Library.TButton")
+        else:
             self.close_button = ttk.Button(controls, text="Close", command=self._request_close)
             self.close_button.pack(side="right")
 
@@ -228,13 +260,13 @@ class _MetadataProviderTestView:
         if clear_isbn:
             self.isbn_var.set("")
         self.validation_var.set("")
-        self.validation_label.configure(foreground=ERROR_COLOR)
+        self.validation_label.configure(foreground=self._color(ERROR_COLOR))
         self.overall_status_var.set("Ready")
         self.fetch_time_var.set("—")
-        self.fetch_time_label.configure(foreground="#64748b")
+        self.fetch_time_label.configure(foreground=self._color(NEUTRAL_COLOR))
         for label, status_var in self._field_status_vars.items():
             status_var.set("—")
-            self._field_status_labels[label].configure(foreground=FIELD_COLORS["—"])
+            self._field_status_labels[label].configure(foreground=self._color(FIELD_COLORS["—"]))
 
     def clear(self):
         if self._busy:
@@ -267,10 +299,10 @@ class _MetadataProviderTestView:
             statuses = diagnostic_field_statuses(result, descriptor.supported_fields)
             for label, status in statuses.items():
                 self._field_status_vars[label].set(status)
-                self._field_status_labels[label].configure(foreground=FIELD_COLORS[status])
+                self._field_status_labels[label].configure(foreground=self._color(FIELD_COLORS[status]))
             self.overall_status_var.set("Lookup error")
             self.fetch_time_var.set("0.00 seconds")
-            self.fetch_time_label.configure(foreground=elapsed_color(0.0))
+            self.fetch_time_label.configure(foreground=self._color(elapsed_color(0.0)))
             return
 
         self._operation_id += 1
@@ -280,10 +312,10 @@ class _MetadataProviderTestView:
         self.validation_var.set("")
         self.overall_status_var.set("Retrieving data")
         self.fetch_time_var.set("—")
-        self.fetch_time_label.configure(foreground="#64748b")
+        self.fetch_time_label.configure(foreground=self._color(NEUTRAL_COLOR))
         for label, status_var in self._field_status_vars.items():
             status_var.set("—")
-            self._field_status_labels[label].configure(foreground=FIELD_COLORS["—"])
+            self._field_status_labels[label].configure(foreground=self._color(FIELD_COLORS["—"]))
         self._set_busy(True)
         self._timeout_after_id = self.after(
             int(DIAGNOSTIC_TIMEOUT_SECONDS * 1000),
@@ -376,17 +408,17 @@ class _MetadataProviderTestView:
         statuses = diagnostic_field_statuses(result, supported_fields)
         for label, status in statuses.items():
             self._field_status_vars[label].set(status)
-            self._field_status_labels[label].configure(foreground=FIELD_COLORS[status])
+            self._field_status_labels[label].configure(foreground=self._color(FIELD_COLORS[status]))
         self.overall_status_var.set(diagnostic_overall_status(result, supported_fields))
         detail = diagnostic_result_detail(result)
         self.validation_var.set(detail)
         self.validation_label.configure(
-            foreground=ERROR_COLOR
+            foreground=self._color(ERROR_COLOR)
             if result.failure_kind in {"timeout", "provider", "network", "unexpected", "authentication", "authorization", "quota", "rate_limit"}
-            else NEUTRAL_COLOR
+            else self._color(NEUTRAL_COLOR)
         )
         self.fetch_time_var.set(f"{elapsed:.2f} seconds")
-        self.fetch_time_label.configure(foreground=elapsed_color(elapsed))
+        self.fetch_time_label.configure(foreground=self._color(elapsed_color(elapsed)))
         self._set_busy(False)
 
     def _request_close(self):

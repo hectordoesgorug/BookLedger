@@ -8,6 +8,8 @@ from tkinter import ttk
 import webbrowser
 
 from bookledger import __version__
+from bookledger.ui.pages import responsive_row, scrolling_body
+from bookledger.ui.status_colors import ERROR_COLOR, SUCCESS_COLOR, WARNING_COLOR, status_color_for_theme
 from bookledger.services.update_download import DownloadCancelled, download_update, update_staging_directory
 from bookledger.services.updates import UpdateResult, check_for_updates, desktop_package
 
@@ -29,7 +31,7 @@ def manual_update_instructions(package: str) -> str:
 
 class UpdatePage(ttk.Frame):
     def __init__(self, parent, *, checker=check_for_updates, package=None, downloader=download_update, staging=None):
-        super().__init__(parent, padding=14)
+        super().__init__(parent, style="Workspace.TFrame")
         self._checker = checker
         self._downloader = downloader
         self._staging = staging
@@ -47,19 +49,35 @@ class UpdatePage(ttk.Frame):
         self.versions = tk.StringVar(value=f"Installed: {__version__}    Available: checking…")
         self.message = tk.StringVar()
         self.download_status = tk.StringVar()
-        ttk.Label(self, textvariable=self.state_text, font=("Segoe UI", 13, "bold")).pack(anchor="w")
-        ttk.Label(self, textvariable=self.versions).pack(anchor="w", pady=6)
-        ttk.Label(self, textvariable=self.message, wraplength=720).pack(fill="x", pady=(0, 8))
-        notes_panel = ttk.Frame(self)
-        notes_panel.pack(fill="both", expand=True)
+        body = scrolling_body(self, getattr(self.winfo_toplevel(), "_mousewheel_router", None))
+        panel = ttk.Frame(body, style="LibraryPanel.TFrame", padding=16)
+        panel.pack(fill="x")
         style = ttk.Style(self)
-        note_foreground = style.lookup("TLabel", "foreground") or "black"
+        note_foreground = style.lookup("Intake.TLabel", "foreground") or "black"
+        self.status_heading = ttk.Label(panel, textvariable=self.state_text, style="DashboardHeading.TLabel")
+        self.status_heading.pack(anchor="w")
+
+        def color_heading(*_args):
+            color = {"Up to Date": SUCCESS_COLOR, "Verified Download": SUCCESS_COLOR,
+                     "Unable to Check": ERROR_COLOR, "Failed": ERROR_COLOR,
+                     "Unsupported Update": WARNING_COLOR, "Canceled": WARNING_COLOR}.get(
+                         self.state_text.get(), style.lookup("Metric.TLabel", "foreground") or note_foreground)
+            self.status_heading.configure(foreground=status_color_for_theme(color, style.theme_use()))
+
+        self.state_text.trace_add("write", color_heading)
+        ttk.Label(panel, textvariable=self.versions, style="Card.TLabel").pack(anchor="w", pady=6)
+        message = ttk.Label(panel, textvariable=self.message, style="Intake.TLabel")
+        message.pack(fill="x", pady=(0, 8))
+        notes_panel = ttk.Frame(panel, style="Card.TFrame")
+        notes_panel.pack(fill="both", expand=True, pady=(12, 0))
+        ttk.Label(notes_panel, text="Release notes", style="Card.TLabel").pack(anchor="w", pady=(0, 6))
         self.notes = tk.Text(
             notes_panel,
             wrap="word",
             height=8,
             state="disabled",
-            background=style.lookup("TFrame", "background") or "white",
+            background=style.lookup("Card.TFrame", "background") or "white",
+            font=("Segoe UI", 10), relief="flat", borderwidth=0, highlightthickness=0,
             foreground=note_foreground,
             insertbackground=note_foreground,
         )
@@ -67,20 +85,23 @@ class UpdatePage(ttk.Frame):
         self.notes.configure(yscrollcommand=scroll.set)
         scroll.pack(side="right", fill="y")
         self.notes.pack(fill="both", expand=True)
-        self.download_status_label = ttk.Label(self, textvariable=self.download_status, wraplength=720)
-        self.download_progress = ttk.Progressbar(self, mode="determinate", maximum=100)
-        actions = ttk.Frame(self)
+        self.download_status_label = ttk.Label(panel, textvariable=self.download_status, style="Intake.TLabel")
+
+        def wrap(event):
+            for label in (message, self.download_status_label):
+                label.configure(wraplength=max(100, event.width - 36))
+
+        panel.bind("<Configure>", wrap)
+        self.download_progress = ttk.Progressbar(panel, mode="determinate", maximum=100)
+        actions = ttk.Frame(panel, style="Card.TFrame")
         actions.pack(fill="x", side="bottom", pady=(10, 0))
-        self.retry = ttk.Button(actions, text="Check Again", command=self.start)
-        self.retry.pack(side="left")
-        self.release = ttk.Button(actions, text="Open Release Page", command=self._open_release, state="disabled")
-        self.release.pack(side="left", padx=8)
-        self.download = ttk.Button(actions, text="Download & Verify", command=self._download, state="disabled")
-        self.download.pack(side="left")
-        self.cancel_download = ttk.Button(actions, text="Cancel Download", command=self._cancel_download, state="disabled")
-        self.cancel_download.pack(side="left", padx=8)
-        self.open_download_folder = ttk.Button(actions, text="Open Download Folder", command=self._open_download_folder, state="disabled")
-        self.open_download_folder.pack(side="left")
+        self.retry = ttk.Button(actions, style="Intake.LibraryPrimary.TButton", text="Check Again", command=self.start)
+        self.release = ttk.Button(actions, style="Filter.Library.TButton", text="Open Release Page", command=self._open_release, state="disabled")
+        self.download = ttk.Button(actions, style="Filter.Library.TButton", text="Download & Verify", command=self._download, state="disabled")
+        self.cancel_download = ttk.Button(actions, style="Filter.Library.TButton", text="Cancel Download", command=self._cancel_download, state="disabled")
+        self.open_download_folder = ttk.Button(actions, style="Filter.Library.TButton", text="Open Download Folder", command=self._open_download_folder, state="disabled")
+        responsive_row(actions, (self.retry, self.release, self.download, self.cancel_download,
+                                 self.open_download_folder), (5, 3, 2, 1))
         self.start()
 
     def start(self):

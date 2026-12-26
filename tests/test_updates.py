@@ -179,7 +179,7 @@ def test_update_page_displays_result_retries_and_opens_release(root, monkeypatch
     assert page.state_text.get() == "Update Available"
     assert page.versions.get() == "Installed: 1.1.0    Available: 1.2.0"
     assert page.notes.get("1.0", "end-1c") == "Release notes"
-    assert [button.cget("text") for button in page.winfo_children()[-1].winfo_children()] == [
+    assert [button.cget("text") for button in page.retry.master.winfo_children()] == [
         "Check Again", "Open Release Page", "Download & Verify", "Cancel Download", "Open Download Folder",
     ]
     page.release.invoke()
@@ -265,12 +265,12 @@ def test_leaving_page_cancels_download_and_removes_its_poll(root):
     assert observed_cancel.wait(1)
 
 
-def test_release_notes_use_the_active_theme_colors(root, monkeypatch):
-    class ThemeStyle:
-        def lookup(self, widget_style, _option):
-            return {"TFrame": "#222222", "TLabel": "#eeeeee"}[widget_style]
+def test_release_notes_use_the_active_theme_colors(root):
+    from tkinter import ttk
 
-    monkeypatch.setattr("bookledger.ui.updates.ttk.Style", lambda _widget: ThemeStyle())
+    style = ttk.Style(root)
+    style.configure("Card.TFrame", background="#222222")
+    style.configure("Intake.TLabel", foreground="#eeeeee")
     page = UpdatePage(root, checker=lambda *_args: updates.UpdateResult("Up to Date", "1.1.0"), package="Portable")
 
     assert page.notes.cget("background") == "#222222"

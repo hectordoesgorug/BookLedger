@@ -5,6 +5,8 @@ from tkinter import ttk
 
 from PIL import Image, ImageDraw, ImageTk
 
+from bookledger.ui.pages import metric, responsive_row, section
+
 
 def _action_icon(master, name, color, size):
     image = Image.new("RGBA", (64, 64))
@@ -29,45 +31,6 @@ def _action_icon(master, name, color, size):
     return ImageTk.PhotoImage(image.resize((size, size), Image.Resampling.LANCZOS), master=master)
 
 
-def _section(parent, title, *, last=False):
-    panel = ttk.Frame(parent, style="LibraryPanel.TFrame", padding=(12, 6))
-    panel.pack(fill="x", pady=(0, 0 if last else 8))
-    ttk.Label(panel, text=title, style="DashboardHeading.TLabel").pack(anchor="w", pady=(0, 4))
-    content = ttk.Frame(panel, style="Card.TFrame")
-    content.pack(fill="x")
-    return content
-
-
-def _metric(parent, label, value, style):
-    card = ttk.Frame(parent, style=style, padding=(10, 4))
-    ttk.Label(card, text=label, style="Card.TLabel").pack(anchor="w")
-    ttk.Label(card, text=str(value), style="Metric.TLabel").pack(anchor="w")
-    return card
-
-
-def _responsive_row(parent, widgets, choices, minimum=0, *, expand=True):
-    """Choose the widest arrangement that fits the measured widgets."""
-    cell = max(minimum, *(widget.winfo_reqwidth() for widget in widgets)) + 8
-    previous = 0
-
-    def arrange(width):
-        nonlocal previous
-        columns = next((n for n in choices if cell * n <= width), choices[-1])
-        if columns == previous:
-            return
-        for index in range(max(columns, previous)):
-            parent.columnconfigure(index, weight=int(index < columns),
-                                   uniform="equal" if index < columns else "")
-        for index, widget in enumerate(widgets):
-            row, column = divmod(index, columns)
-            widget.grid(row=row, column=column, sticky="nsew" if expand else "n",
-                        padx=4, pady=(8 if row else 0, 0))
-        previous = columns
-
-    parent.bind("<Configure>", lambda event: arrange(event.width))
-    arrange(parent.winfo_width())
-
-
 def build_dashboard(app):
     canvas = tk.Canvas(app.workspace, background=app._page_bg, highlightthickness=0, takefocus=True)
     scrollbar = ttk.Scrollbar(app.workspace, orient="vertical", command=canvas.yview)
@@ -90,13 +53,13 @@ def build_dashboard(app):
     metrics = ttk.Frame(body, style="Workspace.TFrame")
     metrics.pack(fill="x", pady=(0, 8))
     cards = [
-        _metric(metrics, label, counts.get(key, 0), "LibraryPanel.TFrame")
+        metric(metrics, label, counts.get(key, 0), "LibraryPanel.TFrame")
         for label, key in (("Total Copies", "Total copies"), ("Distinct Titles", "Distinct Titles"),
                            ("Available", "Available"), ("Listed", "Listed"),
                            ("Not for Sale", "Not for Sale"), ("Sold", "Sold"))
     ]
 
-    actions = _section(body, "Quick actions")
+    actions = section(body, "Quick actions")
     buttons = []
     app._dashboard_icons = []
     for icon, text, command in (
@@ -116,18 +79,18 @@ def build_dashboard(app):
         button.bind("<FocusIn>", lambda _event: canvas.yview_moveto(0))
         buttons.append(button)
 
-    recent = _section(body, "Recently Added Books")
+    recent = section(body, "Recently Added Books")
     sizes = app._catalog_dimensions(dpi)
     gallery, recent.images = app._build_copy_cards(recent, rows, sizes, style="Recent.TFrame")
     if not gallery:
         ttk.Label(recent, text="Add a book to see it here.", style="Detail.TLabel").pack(pady=16)
 
-    summary = _section(body, "Acquisition summary", last=True)
-    additions = [_metric(summary, label, value, "Summary.TFrame")
+    summary = section(body, "Acquisition summary", last=True)
+    additions = [metric(summary, label, value, "Summary.TFrame")
                  for label, value in (("Added this month", month), ("Added this year", year))]
     body.update_idletasks()
-    _responsive_row(metrics, cards, (6, 3), minimum=round(128 * dpi / 96))
-    _responsive_row(actions, buttons, (4, 2, 1))
+    responsive_row(metrics, cards, (6, 3), minimum=round(128 * dpi / 96))
+    responsive_row(actions, buttons, (4, 2, 1))
     if gallery:
-        _responsive_row(recent, gallery, (5, 4, 3, 2, 1), expand=False)
-    _responsive_row(summary, additions, (2, 1))
+        responsive_row(recent, gallery, (5, 4, 3, 2, 1), expand=False)
+    responsive_row(summary, additions, (2, 1))

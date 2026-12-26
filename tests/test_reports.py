@@ -172,7 +172,7 @@ def test_sale_history_build_configures_voided_row_styles_and_keeps_columns(monke
             return self.columns
 
     tree = Tree()
-    monkeypatch.setattr(app_module.ttk, "Frame", lambda _parent: Widget())
+    monkeypatch.setattr(app_module.ttk, "Frame", lambda _parent, **_options: Widget())
     monkeypatch.setattr(app_module.ttk, "Label", lambda _parent, **options: labels.append(options) or Widget())
     subject = SimpleNamespace(
         workspace=object(),

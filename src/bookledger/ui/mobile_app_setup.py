@@ -8,6 +8,7 @@ from tkinter import messagebox, ttk
 from PIL import ImageTk
 import qrcode
 
+from bookledger.ui.status_colors import ERROR_COLOR, SUCCESS_COLOR, WARNING_COLOR, status_color_for_theme
 from bookledger.services.mobile_connection import (
     MobileConnectionService,
     encode_pairing_qr,
@@ -18,104 +19,107 @@ class MobileAppSetupPanel(ttk.Frame):
     """Settings view for the local Android pairing service."""
 
     def __init__(self, parent, service: MobileConnectionService, activity_store, *, on_export_apk):
-        super().__init__(parent)
+        super().__init__(parent, style="Workspace.TFrame")
         self.service = service
         self.activity_store = activity_store
         self._qr_image = None
         self._last_qr_payload = None
         self._refresh_after_id = None
-        self.columnconfigure(0, weight=1)
-        self.columnconfigure(1, weight=1)
+        self.columnconfigure((0, 1), weight=1, uniform="mobile")
         self.rowconfigure(2, weight=1)
 
         ttk.Label(
             self,
             text="BookLedger Companion",
-            font=("Segoe UI", 15, "bold"),
+            style="SectionHeading.TLabel",
         ).grid(row=0, column=0, columnspan=2, sticky="w")
         self.status_var = tk.StringVar(value="Starting local service…")
-        ttk.Label(self, textvariable=self.status_var).grid(
+        ttk.Label(self, textvariable=self.status_var, style="Shell.TLabel").grid(
             row=1, column=0, columnspan=2, sticky="w", pady=(6, 12)
         )
 
-        address_frame = ttk.LabelFrame(self, text="Available IPv4 addresses", padding=10)
+        address_frame = ttk.LabelFrame(self, style="Settings.TLabelframe", text="Available IPv4 addresses", padding=10)
         address_frame.grid(row=2, column=0, sticky="nsew", padx=(0, 8))
         self.addresses_var = tk.StringVar(value="Searching network interfaces…")
         ttk.Label(
-            address_frame,
+            address_frame, style="Intake.TLabel",
             textvariable=self.addresses_var,
             justify="left",
-            wraplength=420,
+            wraplength=285,
         ).pack(anchor="nw")
         self.discovery_var = tk.StringVar(value="DNS-SD discovery: starting")
-        ttk.Label(address_frame, textvariable=self.discovery_var).pack(
+        ttk.Label(address_frame, style="Intake.TLabel", textvariable=self.discovery_var).pack(
             anchor="nw", pady=(8, 0)
         )
-        activity = ttk.LabelFrame(address_frame, text="Mobile activity", padding=6)
+        ttk.Label(address_frame, text="Mobile activity", style="Card.TLabel").pack(anchor="w", pady=(14, 0))
+        activity = ttk.Frame(address_frame, style="Card.TFrame")
         activity.pack(fill="both", expand=True, pady=(10, 0))
-        self.activity_text = tk.Text(activity, height=8, wrap="word", state="disabled", relief="flat", borderwidth=0, font=("Segoe UI", 9))
+        self.activity_text = tk.Text(
+            activity, width=1, highlightthickness=0, height=8, wrap="word", state="disabled",
+            relief="flat", borderwidth=0, font=("Segoe UI", 9),
+        )
         activity_scrollbar = ttk.Scrollbar(activity, orient="vertical", command=self.activity_text.yview)
         self.activity_text.configure(yscrollcommand=activity_scrollbar.set)
         self.activity_text.pack(side="left", fill="both", expand=True)
         activity_scrollbar.pack(side="right", fill="y")
-        self.activity_text.tag_configure("success", foreground="#16803c")
-        self.activity_text.tag_configure("warning", foreground="#a15c00")
-        self.activity_text.tag_configure("error", foreground="#b42318")
+        self.bind("<<ThemeChanged>>", self._style_activity, add="+")
+        self._style_activity()
 
-        pairing_frame = ttk.LabelFrame(self, text="Pair Android companion", padding=10)
+        pairing_frame = ttk.LabelFrame(self, style="Settings.TLabelframe", text="Pair Android companion", padding=10)
         pairing_frame.grid(row=2, column=1, sticky="nsew", padx=(8, 0))
-        self.qr_label = ttk.Label(pairing_frame, text="Waiting for service…", anchor="center")
+        self.qr_label = ttk.Label(pairing_frame, style="Intake.TLabel", text="Waiting for service…", anchor="center")
         self.qr_label.pack(fill="both", expand=True)
         self.credential_var = tk.StringVar()
         self.credential_label = ttk.Label(
-            pairing_frame,
+            pairing_frame, style="Intake.TLabel",
             textvariable=self.credential_var,
             font=("Consolas", 9),
-            wraplength=380,
+            wraplength=285,
             justify="center",
         )
         self.credential_label.pack(fill="x", pady=(8, 4))
 
-        actions = ttk.Frame(pairing_frame)
+        actions = ttk.Frame(pairing_frame, style="Card.TFrame")
         actions.pack(fill="x")
+        actions.columnconfigure((0, 1), weight=1, uniform="pairing")
         self.export_button = ttk.Button(actions, text="Export APK", command=on_export_apk)
-        self.export_button.pack(side="left", padx=(0, 8))
-        self.copy_button = ttk.Button(
-            actions, text="Copy pairing code", command=self._copy_credential
-        )
-        self.copy_button.pack(side="left")
-        self.refresh_button = ttk.Button(
-            actions, text="New pairing code", command=self._refresh_credential
-        )
-        self.refresh_button.pack(side="left", padx=(8, 0))
-        self.unpair_button = ttk.Button(
-            actions, text="Unpair device", command=self._unpair
-        )
-        self.unpair_button.pack(side="right")
+        self.copy_button = ttk.Button(actions, text="Copy pairing code", command=self._copy_credential)
+        self.refresh_button = ttk.Button(actions, text="New pairing code", command=self._refresh_credential)
+        self.unpair_button = ttk.Button(actions, text="Unpair device", command=self._unpair)
+        for i, button in enumerate((self.export_button, self.copy_button, self.refresh_button, self.unpair_button)):
+            button.configure(style="Compact.Filter.Library.TButton")
+            button.grid(row=i // 2, column=i % 2, sticky="ew", padx=3, pady=3)
 
         ttk.Label(
-            self,
+            self, style="Shell.TLabel",
             text=(
                 "Connect the phone to the same Wi-Fi network, or to this PC's hotspot. "
                 "If Windows Firewall asks, allow BookLedger on Private networks. "
                 "BookLedger does not change firewall rules."
             ),
-            wraplength=850,
+            wraplength=665,
             justify="left",
         ).grid(row=3, column=0, columnspan=2, sticky="w", pady=(12, 4))
         ttk.Label(
-            self,
+            self, style="Shell.TLabel",
             text=(
                 "Pairing uses HTTP on the local network. Traffic is not encrypted, "
                 "so a network observer could read credentials. Use a trusted network."
             ),
-            wraplength=850,
+            wraplength=665,
             justify="left",
         ).grid(row=4, column=0, columnspan=2, sticky="w", pady=(0, 8))
 
         self.service.start()
         self.refresh_activity()
         self._refresh_after_id = self.after(250, self._refresh_view)
+
+    def _style_activity(self, _event=None):
+        style = ttk.Style(self)
+        self.activity_text.configure(background=style.lookup("Card.TFrame", "background"),
+                                     foreground=style.lookup("Intake.TLabel", "foreground"))
+        for tag, color in (("success", SUCCESS_COLOR), ("warning", WARNING_COLOR), ("error", ERROR_COLOR)):
+            self.activity_text.tag_configure(tag, foreground=status_color_for_theme(color, style.theme_use()))
 
     def refresh_activity(self):
         entries = self.activity_store.latest()

@@ -8,6 +8,8 @@ At 96 DPI, Catalog cards are 190 pixels wide with 166 by 249 pixel portrait prev
 
 Catalog titles use 11-point bold type, authors use 9 points and genre badges, copy numbers and Copy IDs use 8 points. The title and author still allow two measured lines each. Dashboard statistics, Catalog cards and the two Acquisitions panels have rounded borders. The related actions and Catalog and Inventory filter controls use rounded native ttk styles.
 
+Phase 3A extends the rounded native controls to Acquisitions, Sale History, Reports, Settings, About and Update. Sale History uses the Inventory table style and keeps voided rows struck through. Report totals and charts reflow with the workspace. Settings keeps all six tabs, with scrolling for taller forms. The offline guide and release notes follow the current theme. Update actions wrap onto additional rows when space is limited.
+
 Local Windows review covered Clam, Flatly, Light and Dark at 96 DPI. Owner visual acceptance and higher physical DPI checks remain open.
 
 The Catalog emphasizes each copy's cover, title, author, theme-compatible genre label, and active-record ordinal (`Copy X of Y`); price remains available in Inventory, details, sales, reports, and sorting. Ordinals are calculated from active copies attached to the same bibliographic record and stable local Copy IDs; search and filters do not alter the total, and Trash or pending storage operations are excluded. Inventory retains its native sortable Treeview, all columns and actions, prices, Copy IDs, and existing filters. No schema, migration, business-rule, Android, pairing, packaging, or release changes are part of this UI work. Automated results and native review limitations are recorded in [TEST_REPORT.md](TEST_REPORT.md).

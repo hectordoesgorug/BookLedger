@@ -40,7 +40,7 @@ def configure_rounded_styles(style, *, page, surface, line, border, accent):
         ttk.Style.layout(style, name, [(element, layout)])
 
     for name, radius, outside in (
-        ("CatalogCard.TFrame", 8, page), ("LibraryPanel.TFrame", 10, page),
+        ("Settings.TLabelframe", 10, page), ("CatalogCard.TFrame", 8, page), ("LibraryPanel.TFrame", 10, page),
         ("Recent.TFrame", 8, surface), ("Summary.TFrame", 10, surface),
     ):
         ttk.Style.configure(style, name, background=outside, borderwidth=0)

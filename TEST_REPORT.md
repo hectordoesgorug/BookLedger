@@ -928,3 +928,27 @@ The local harness ran as `.venv/Scripts/python.exe build/review84.py before` and
 Clam, Flatly, Light and Dark followed the same arrangement. The acquisition summary was reachable by scrolling the single Dashboard viewport at the constrained size. Double-clicking the third photo opened Details for BL-000014. After a third copy of an existing title was added, the save callback refreshed the first card to BL-000017 with Copy 3 of 3.
 
 The local gallery includes 12 matched before-and-after pairs, four scrolled views and one refresh capture. The harness and screenshots stay outside version control. Physical Windows scaling above 96 DPI, hosted CI for these edits and owner acceptance remain open.
+
+## Handover #85 — Main pages, Phase 3A
+
+Local Windows verification used the repository root and baseline `10de71f`. The six pages retain the native controls and callbacks. Reports and Update share the Dashboard's measured row layout. Settings uses scrollable forms and keeps the poster canvas and palette in their own workspace.
+
+| PowerShell command | Result |
+| --- | --- |
+| `.venv/Scripts/python.exe -m pytest -q --tb=short --junitxml=build/focused85.xml tests/test_app_callbacks.py tests/test_reports.py tests/test_status_colors.py tests/test_updates.py tests/test_provider_diagnostic.py tests/test_settings_management.py tests/test_config_store.py tests/test_currency.py tests/test_scrolling.py tests/test_main_pages.py` | 227 passed, 19 skipped, 0 failed |
+| `.venv/Scripts/python.exe -m pytest -q -ra --tb=short --junitxml=build/desktop85.xml` | 715 passed, 19 skipped, 0 failed |
+| `.venv/Scripts/python.exe -m pytest tests/test_app_callbacks.py -k "sidebar_footer and 1000x650" -q -rs` | 3 passed, 1 skipped, 0 failed, 103 deselected. Light skipped during Tcl startup. |
+| `.venv/Scripts/python.exe -m pytest tests/test_app_callbacks.py -k "sidebar_footer and clam and 960x700" -q -rs` | 1 passed, 0 skipped, 0 failed, 106 deselected |
+| `.venv/Scripts/python.exe -m compileall -q src tests`, `.venv/Scripts/python.exe -m pip check`, `build/phase1-tools/actionlint.exe .github/workflows/ci.yml` and `git diff --check` | Passed |
+
+Both suites skipped 17 provider diagnostic cases because the fixture could not find `ttk/sizegrip.tcl`. The other skips were intermittent Tcl/Tk startup failures. The focused suite skipped the Clam and Flatly 1000 by 650 sidebar cases. The full suite skipped Flatly at 1000 by 650 and Clam at 960 by 700. Each passed separately. The counts above keep the original skips.
+
+Early runs exposed two Update tests tied to the previous widget hierarchy and style names. The revised tests still check all five actions in order and exact release-note colors. A simulated 144 DPI Catalog test left Tk scaling changed for subsequent tests. It now restores the original value. The full application test runs once in its own process because ttkbootstrap reused a style from a destroyed interpreter during the initial full run. It exercises all six pages at a requested 1008 by 681 across all four themes, including tab access, focus scrolling, chart bounds, long genre labels, sale columns and scrollbars, guide colors and Update action wrapping.
+
+### Native review
+
+The local harness ran as `.venv/Scripts/python.exe -X utf8 build/review85.py before` and `.venv/Scripts/python.exe -X utf8 build/review85.py after`. It used disposable libraries with 16 sample copies, synthetic sale and revenue rows, a simulated paired service and an offline update response. No actual sale, production library change, download, destructive action or installation was needed.
+
+The gallery contains 132 matched pairs across Clam, Flatly, Light and Dark at 96 DPI. Each theme includes 1280 by 830, 1000 by 650 and maximized 1920 by 1009 views of all six pages, including all six Settings tabs. Twelve additional captures show the lower portions of Reports, Metadata Sources and Preferences at the smallest size. The review caught a voided-sale line crossing the scrollbar and low-contrast Settings text in Dark. The final captures show the corrected table and theme colors.
+
+An additional Dark check with simulated Tk scaling near 144 DPI at 1000 by 650 showed horizontal scrolling for wide settings sections. Physical Windows scaling above 96 DPI, hosted CI for this diff, owner acceptance and release verification including Issue #22 remain open. The local review files are excluded from version control.
