@@ -5,7 +5,7 @@ from logging.handlers import RotatingFileHandler
 import os
 import subprocess
 import tkinter as tk
-from tkinter import ttk, filedialog, messagebox, font as tkfont
+from tkinter import ttk, filedialog, font as tkfont
 from pathlib import Path
 import shutil
 import sqlite3
@@ -22,7 +22,7 @@ from bookledger.ui.updates import UpdatePage
 from bookledger.ui.rounded import configure_rounded_styles, round_badge
 from bookledger.ui.dashboard import build_dashboard
 from bookledger.ui.reports import BreakdownChart
-from bookledger.ui.pages import metric, responsive_row, scrolling_body, section
+from bookledger.ui.pages import metric, responsive_row, scrolling_body, section, titled_panel, wrapping_label
 from bookledger.services.updates import REPOSITORY_URL
 from bookledger.config import APP_NAME, BOOK_CONDITIONS, COPY_STATUSES
 from bookledger.db.database import Database
@@ -48,6 +48,7 @@ from bookledger.services.lifecycle import CopyLifecycleService
 from bookledger.services.activity_log import log_activity
 from bookledger.services.verification import VerificationService
 from bookledger.ui.forms import BookForm
+from bookledger.ui import dialogs as messagebox
 from bookledger.ui.dialogs import text_colors, theme_popup
 from bookledger.ui.scrolling import MouseWheelRouter
 from bookledger.services.posters import PosterService
@@ -142,7 +143,7 @@ ABOUT_GUIDE_PAGES = (
         ("bullet", "Location", "Not Specified is a fixed system default and cannot be renamed or removed. Add and rename other locations in Preferences. A location assigned to a copy cannot be deleted."),
         ("bullet", "Shop logo", "Change Logo selects the configurable shop image, and Add Logo Link sets its click-through address. Clear Logo removes that customization."),
         ("note", "Application branding", "The BookLedger banner and application identity are part of the app. They are separate from the configurable shop logo."),
-        ("bullet", "Theme", "Choose one of the themes available in the installed Tk runtime, then select Apply."),
+        ("bullet", "Appearance and accent", "Choose Light or Dark and one of five accent colors in Preferences. Changes apply immediately and are saved for the next launch."),
     )),
     ("Settings", "Metadata and ISBN lookup", (
         ("p", None, "ISBN lookup queries the enabled providers in the order shown in Settings, Metadata Sources. Later providers can fill supported fields that earlier results left empty. Your manually entered values are preserved."),
@@ -202,17 +203,30 @@ ABOUT_GUIDE_PAGES = (
 )
 
 THEME_OPTIONS = (
-    ("Clam", "clam"),
-    ("Flatly", "flatly"),
     ("Light", "bootstrap-light"),
     ("Dark", "bootstrap-dark"),
 )
 
 
+ACCENTS = {
+    # Button fill, readable Light heading, readable Dark heading, pressed fill.
+    "Teal": ("#087F7B", "#00736f", "#68ded1", "#005f5b"),
+    "Blue": ("#2563C9", "#2056b4", "#97bfff", "#17458e"),
+    "Purple": ("#794FC2", "#6941b0", "#c7aeff", "#54358c"),
+    "Amber": ("#A36B05", "#866000", "#f1c56b", "#785005"),
+    "Rose": ("#BE416C", "#ac325b", "#ffa6c3", "#8d2b4c"),
+}
+SEARCH_HIDDEN_PAGES = {"Settings", "About", "Update"}
+
+
+def resolve_accent(value):
+    return value if isinstance(value, str) and value in ACCENTS else "Teal"
+
+
 def default_theme_name(available, current=""):
-    """Prefer Clam for new defaults while retaining safe runtime fallbacks."""
+    """Prefer the Light appearance for new configurations."""
     available = tuple(available)
-    for name in ("clam", "flatly"):
+    for name in ("bootstrap-light", "bootstrap-dark"):
         if name in available:
             return name
     if current in available:
@@ -223,6 +237,8 @@ def default_theme_name(available, current=""):
 def resolve_theme_name(available, configured, default):
     """Return a configured theme only when the active Tk runtime provides it."""
     available = tuple(available)
+    if configured in ("clam", "flatly"):
+        configured = "bootstrap-light"
     if configured in available:
         return configured
     if default in available:
@@ -287,7 +303,7 @@ def _size_main_window(window):
 class BookLedgerApp(_WindowBase):
     def __init__(self, paths: AppPaths | None = None):
         if _HAS_TTKBOOTSTRAP:
-            super().__init__(themename="flatly")
+            super().__init__(themename="bootstrap-light")
         else:
             super().__init__()
         apply_application_icon(self)
@@ -328,8 +344,7 @@ class BookLedgerApp(_WindowBase):
             self.paths.google_books_config,
             self.paths._profile_google_books_config(),
         )
-        # ttkbootstrap.Window owns a process-wide Style singleton. Keep that
-        # instance, but list native Clam separately from its theme definitions.
+        # ttkbootstrap.Window owns a process-wide Style singleton. Keep that instance.
         self.theme_style = self.style if _HAS_TTKBOOTSTRAP else ttk.Style(self)
         ttkbootstrap_themes = self.theme_style.theme_names()
         native_themes = ttk.Style(self).theme_names()
@@ -342,7 +357,7 @@ class BookLedgerApp(_WindowBase):
         defaults = ProviderSettings.defaults().to_document({
             "api_keys": {"google_books": ""},
             "logging": {"enabled": False},
-            "preferences": {"theme": default_theme, "currency": "PHP"},
+            "preferences": {"theme": default_theme, "accent": "Teal", "currency": "PHP"},
         })
         self._configuration_warnings += self.config_store.ensure_defaults(defaults)
         self.currency_service = CurrencyService(self.db, ExchangeRateService(self.db), None, self.config_store)
@@ -353,11 +368,12 @@ class BookLedgerApp(_WindowBase):
         self._active_theme = resolve_theme_name(
             self._available_theme_names, configured_theme, default_theme
         )
+        self._accent_name = resolve_accent(self.config_store.get(("preferences", "accent"), "Teal"))
         self._theme_startup_warning = ""
-        if configured_theme == "clam" and "clam" not in self._available_theme_names:
+        if configured_theme in ("clam", "flatly") and "bootstrap-light" not in self._available_theme_names:
             active_label = self._theme_label_by_name.get(self._active_theme, self._active_theme)
             self._theme_startup_warning = (
-                f"Saved theme 'Clam' is unavailable in this Tk installation; using '{active_label}'."
+                f"Light appearance is unavailable in this Tk installation; using '{active_label}'."
             )
         if self._active_theme:
             try:
@@ -407,7 +423,7 @@ class BookLedgerApp(_WindowBase):
         self.protocol("WM_DELETE_WINDOW", self._close_application)
         self.report_callback_exception = self._report_callback_exception
         self.bind_all("<Control-n>", lambda _e: self.open_add_form())
-        self.bind_all("<Control-f>", lambda _e: self.search_entry.focus_set())
+        self.bind_all("<Control-f>", lambda _e: self._focus_global_search())
         self.bind_all("<F5>", lambda _e: self.refresh_current())
 
     def _configure_style(self):
@@ -432,10 +448,15 @@ class BookLedgerApp(_WindowBase):
         self._muted = "#bfd0df" if dark else "#465d73"
         self._preview = "#152432" if dark else "#edf3f7"
         foreground = "#edf3fa" if dark else "#243447"
-        accent = "#9fc9fa" if dark else "#174f83"
+        primary, light_accent, dark_accent, pressed = ACCENTS[resolve_accent(getattr(self, "_accent_name", "Teal"))]
+        accent = dark_accent if dark else light_accent
+        self._primary = primary
         self._foreground = foreground
         self._accent = accent
-        selected = "#344f6d" if dark else "#d4e5f5"
+        # Blend the accent into the surface for legible selected table rows.
+        rgb = tuple(int(primary[i:i+2], 16) for i in (1, 3, 5))
+        bg = tuple(int(surface[i:i+2], 16) for i in (1, 3, 5))
+        selected = "#" + "".join(f"{round(a * .28 + b * .72):02x}" for a, b in zip(rgb, bg))
         hover = "#2c4056" if dark else "#dce7f2"
         border = "#607b99" if dark else "#8aa6c2"
 
@@ -453,15 +474,15 @@ class BookLedgerApp(_WindowBase):
         configure("Detail.TLabel", background=surface, foreground=self._muted, font=("Segoe UI", 9))
         configure("CopyDetail.TLabel", background=surface, foreground=self._muted, font=("Segoe UI", 8))
         configure("Intake.TLabel", background=surface, foreground=foreground, font=("Segoe UI", 10))
-        configure("DashboardHeading.TLabel", background=surface, foreground=foreground, font=("Segoe UI", 13, "bold"))
+        configure("DashboardHeading.TLabel", background=surface, foreground=accent, font=("Segoe UI", 13, "bold"))
         configure("Dashboard.TButton", padding=(8, 8), background=surface, foreground=foreground,
-                  bordercolor="#68ded1" if dark else "#00766e", font=("Segoe UI", 10, "bold"))
+                  bordercolor=accent, font=("Segoe UI", 10, "bold"))
         map_style("Dashboard.TButton", background=[("disabled", background), ("pressed", selected),
                                                   ("active", hover), ("focus", selected)],
                   foreground=[("disabled", self._muted), ("!disabled", foreground)],
                   bordercolor=[("focus", accent)])
         configure("Counter.TLabel", background=surface, foreground=foreground, font=("Segoe UI", 11, "bold"))
-        teal = "#68ded1" if dark else "#00736f"
+        teal = accent
         configure("About.Dashboard.TButton", font=("Segoe UI", 9, "bold"), padding=(3, 3), foreground=teal)
         map_style("About.Dashboard.TButton", foreground=[("disabled", self._muted),
                                                         ("active", foreground), ("focus", foreground),
@@ -469,10 +490,12 @@ class BookLedgerApp(_WindowBase):
         configure("Metric.TLabel", background=surface, foreground=teal,
                   font=("Segoe UI", 21, "bold"))
         configure("Library.TCombobox", padding=(6, 7), fieldbackground=surface, foreground=foreground,
+                  selectbackground=self._primary, selectforeground="white",
                   background=surface, arrowcolor=foreground, bordercolor=line, lightcolor=line, darkcolor=line)
         map_style("Library.TCombobox", fieldbackground=[("readonly", surface)],
                   foreground=[("readonly", foreground)], bordercolor=[("focus", accent), ("active", border)])
         configure("Search.TEntry", padding=(8, 7), fieldbackground=surface, foreground=foreground,
+                  selectbackground=self._primary, selectforeground="white",
                   bordercolor=line, lightcolor=line, darkcolor=line)
         map_style("Search.TEntry", bordercolor=[("focus", accent)])
         configure("Shell.TFrame", background=background)
@@ -487,23 +510,23 @@ class BookLedgerApp(_WindowBase):
         configure("Sidebar.TLabel", background=sidebar, foreground="#d7e9f3", font=("Segoe UI", 9))
         for name in ("Sidebar.TButton", "SidebarActive.TButton"):
             active = name == "SidebarActive.TButton"
-            fill = "#007c76" if active else sidebar
+            fill = primary if active else sidebar
             configure(name, anchor="w", padding=(10, 2), font=("Segoe UI", 10, "bold" if active else "normal"),
                       background=fill, foreground="white", bordercolor=fill, lightcolor=fill, darkcolor=fill,
                       relief="flat", borderwidth=1)
-            map_style(name, background=[("pressed", "#005e60"), ("active", "#126575" if active else "#16465c")],
+            map_style(name, background=[("pressed", pressed), ("active", pressed if active else "#16465c")],
                       foreground=[("disabled", "#9fb7c5"), ("!disabled", "white")],
-                      bordercolor=[("focus", "#73eee1")], focuscolor=[("focus", "white")])
+                      bordercolor=[("focus", accent)], focuscolor=[("focus", "white")])
         configure("Banner.TButton", anchor="w", padding=0, borderwidth=0, relief="flat", font=("Segoe UI", 17, "bold"), background=sidebar, foreground="white")
         map_style("Banner.TButton", background=[("active", "#16465c")], bordercolor=[("focus", "white")])
         for name, primary in (("LibraryPrimary.TButton", True), ("Library.TButton", False)):
-            fill = "#00766e" if primary else ("#30475c" if dark else "#e4eef6")
+            fill = self._primary if primary else ("#30475c" if dark else "#e4eef6")
             configure(name, padding=(10, 7), font=("Segoe UI", 10, "bold" if primary else "normal"),
                       background=fill, foreground="white" if primary else foreground, relief="flat",
                       bordercolor=fill if primary else border, lightcolor=fill, darkcolor=fill, borderwidth=1)
-            map_style(name, background=[("disabled", background), ("pressed", "#004b49" if primary else selected),
-                                        ("active", "#005f5b" if primary else hover),
-                                        ("focus", "#005f5b" if primary else selected)],
+            map_style(name, background=[("disabled", background), ("pressed", pressed if primary else selected),
+                                        ("active", pressed if primary else hover),
+                                        ("focus", pressed if primary else selected)],
                       foreground=[("disabled", self._muted), ("!disabled", "white" if primary else foreground)],
                       bordercolor=[("focus", accent)], focuscolor=[("focus", "white" if primary else accent)])
         configure_rounded_styles(style, page=background, surface=surface, line=line, border=border, accent=accent)
@@ -512,12 +535,14 @@ class BookLedgerApp(_WindowBase):
                   background=background, foreground=foreground)
         map_style("Settings.TNotebook.Tab", background=[("selected", surface), ("active", hover)],
                   foreground=[("selected", accent), ("active", foreground)])
-        configure("Settings.TLabelframe.Label", background=background, foreground=foreground,
-                  font=("Segoe UI", 11, "bold"))
         configure("Settings.TCheckbutton", background=surface, foreground=foreground)
+        configure("Accent.TRadiobutton", background=surface, foreground=foreground)
+        map_style("Accent.TRadiobutton", foreground=[("selected", accent), ("!selected", foreground)])
+        map_style("Settings.TCheckbutton", indicatorcolor=[("selected", self._primary)])
+        map_style("Accent.TRadiobutton", indicatorcolor=[("selected", self._primary)])
         configure("Report.Filter.Library.TButton", font=("Segoe UI", 10, "bold"))
         configure("Poster.TSpinbox", fieldbackground=surface, foreground=foreground, arrowcolor=foreground,
-                  background=surface, bordercolor=border, padding=5, selectbackground="#00766e",
+                  background=surface, bordercolor=border, padding=5, selectbackground=self._primary,
                   selectforeground="white", insertcolor=foreground)
         map_style("Poster.TSpinbox", bordercolor=[("focus", accent)])
         configure("Compact.Filter.Library.TButton", padding=(6, 5), font=("Segoe UI", 9))
@@ -527,6 +552,7 @@ class BookLedgerApp(_WindowBase):
         configure("Error.TLabel", foreground=error, background=surface, font=("Segoe UI", 9))
         configure("Dialog.TCheckbutton", foreground=foreground, background=surface, font=("Segoe UI", 9))
         configure("Dialog.TEntry", padding=(6, 4), foreground=foreground, fieldbackground=surface,
+                  selectbackground=self._primary, selectforeground="white",
                   bordercolor=border, lightcolor=border, darkcolor=border)
         map_style("Dialog.TEntry", foreground=[("disabled", self._muted), ("readonly", foreground)],
                   fieldbackground=[("disabled", background), ("readonly", background)],
@@ -561,9 +587,53 @@ class BookLedgerApp(_WindowBase):
             return False
 
         self._active_theme = selected
+        if hasattr(self, "_refresh_palette_widgets"):
+            self._refresh_palette_widgets()
         self._log_event("theme_changed")
         self.status_var.set(f"Theme '{selected_label}' applied and saved.")
         return True
+
+    def _apply_accent_selection(self):
+        selected = resolve_accent(self.accent_var.get())
+        previous = resolve_accent(getattr(self, "_accent_name", "Teal"))
+        if selected == previous:
+            return True
+        try:
+            self._accent_name = selected
+            self._configure_style()
+            self.config_store.set(("preferences", "accent"), selected)
+        except Exception as exc:
+            self._accent_name = previous
+            self._configure_style()
+            self.accent_var.set(previous)
+            self.status_var.set(f"Could not apply accent: {exc}")
+            return False
+        self._refresh_palette_widgets()
+        self.status_var.set(f"Accent '{selected}' applied and saved.")
+        return True
+
+    def _refresh_palette_widgets(self):
+        # The appearance controls live in Settings. Notify existing classic
+        # widgets and canvases, allowing them to update in place.
+        def notify(widget):
+            widget.event_generate("<<ThemeChanged>>", when="tail")
+            for child in widget.winfo_children():
+                notify(child)
+        notify(self.workspace)
+        for name, mask in getattr(self, "_guide_icon_masks", {}).items():
+            glyph = Image.new("RGBA", mask.size, self._accent)
+            glyph.putalpha(mask)
+            self._guide_icons[name] = ImageTk.PhotoImage(glyph, master=self)
+
+    def _focus_global_search(self):
+        if self.current_page in SEARCH_HIDDEN_PAGES:
+            self.show_page("Catalog")
+        self.search_entry.focus_set()
+        return "break"
+
+    def _open_mobile_setup(self):
+        self.show_page("Settings")
+        self.settings_notebook.select(0)
 
     def _build_shell(self):
         shell = ttk.Frame(self, style="Shell.TFrame")
@@ -613,7 +683,10 @@ class BookLedgerApp(_WindowBase):
                     raster = render_svg_icon(icon_path, frame_size=NAV_ICON_FRAME_SIZE, content_size=visible_size)
                     if raster is not None:
                         if name not in self._guide_icons:
-                            glyph = Image.new("RGBA", raster.size, "#00766e")
+                            glyph = Image.new("RGBA", raster.size, self._accent)
+                            if not hasattr(self, "_guide_icon_masks"):
+                                self._guide_icon_masks = {}
+                            self._guide_icon_masks[name] = raster.getchannel("A")
                             glyph.putalpha(raster.getchannel("A"))
                             self._guide_icons[name] = ImageTk.PhotoImage(glyph, master=self)
                         icon = Image.new("RGBA", raster.size, "white")
@@ -667,7 +740,7 @@ class BookLedgerApp(_WindowBase):
         self.page_title = ttk.Label(header, text="Dashboard", style="PageTitle.TLabel")
         self.page_title.pack(side="left")
         self.global_search = tk.StringVar()
-        search_frame = ttk.Frame(header, style="Shell.TFrame")
+        search_frame = self.search_frame = ttk.Frame(header, style="Shell.TFrame")
         search_frame.pack(side="right")
         ttk.Label(search_frame, text="⌕", style="Shell.TLabel", font=("Segoe UI", 16)).pack(side="left", padx=(0, 5))
         self.search_entry = ttk.Entry(search_frame, textvariable=self.global_search, width=35, style="Search.TEntry")
@@ -923,6 +996,12 @@ class BookLedgerApp(_WindowBase):
             name = "Sale History"
         self.current_page = name
         self.page_title.configure(text=name)
+        search_frame = getattr(self, "search_frame", None)
+        if search_frame is not None:
+            if name in SEARCH_HIDDEN_PAGES:
+                search_frame.pack_forget()
+            else:
+                search_frame.pack(side="right")
         update_navigation = getattr(self, "_update_active_navigation", None)
         if update_navigation is not None:
             update_navigation()
@@ -1569,7 +1648,8 @@ class BookLedgerApp(_WindowBase):
             self.status_var.set("That copy could not be found. Refresh and try again.")
             return
         menu = tk.Menu(self, tearoff=0, background=self._surface, foreground=self._foreground,
-                       activebackground="#00766e", activeforeground="white", disabledforeground=self._muted)
+                       activebackground=getattr(self, "_primary", "#087F7B"), activeforeground="white",
+                       disabledforeground="#8394a6" if self._surface == "#213142" else "#718096")
         menu.add_command(label="View Details", command=lambda cid=copy_id: self.open_copy_details(cid))
         menu.add_command(
             label="Create Poster",
@@ -1578,7 +1658,7 @@ class BookLedgerApp(_WindowBase):
         )
         for status in ("Available", "Listed", "Not for Sale", "Sold"):
             menu.add_command(
-                label=f"Mark as {status}",
+                label=f"Mark as {status}" + (" (Current)" if row["status"] == status else ""),
                 state="disabled" if row["status"] == status else "normal",
                 command=lambda target=status, cid=copy_id: self._change_copy_status(cid, target),
             )
@@ -1711,20 +1791,33 @@ class BookLedgerApp(_WindowBase):
         self._populate_catalog()
 
     def _build_acquisitions(self):
-        panel = ttk.Frame(self.workspace, padding=20, style="LibraryPanel.TFrame")
+        body = scrolling_body(self.workspace, getattr(self, "_mousewheel_router", None))
+        panel = ttk.Frame(body, padding=16, style="LibraryPanel.TFrame")
         panel.pack(fill="x", anchor="n")
         ttk.Label(panel, text="Catalog intake", style="DashboardHeading.TLabel").pack(anchor="w", pady=(0, 8))
-        ttk.Label(panel, style="Intake.TLabel", text="Add one physical copy at a time, with a dedicated photo and its own valuation.", wraplength=700).pack(anchor="w", pady=(0, 14))
+        wrapping_label(panel, style="Intake.TLabel", text="Add one physical copy at a time, with a dedicated photo and its own valuation.").pack(fill="x", pady=(0, 8))
         self._catalog_action_button(panel, text="＋  Add a book", style="Intake.LibraryPrimary.TButton", command=self.open_add_form).pack(anchor="w")
         ttk.Label(panel, text="Tip: use Ctrl+N from anywhere in BookLedger to start intake.", style="Detail.TLabel").pack(anchor="w", pady=(14, 0))
-        duplicate = ttk.Frame(self.workspace, padding=20, style="LibraryPanel.TFrame")
+        duplicate = ttk.Frame(body, padding=16, style="LibraryPanel.TFrame")
         duplicate.pack(fill="x", pady=10)
         ttk.Label(duplicate, text="Intake rules", style="DashboardHeading.TLabel").pack(anchor="w", pady=(0, 8))
         for line in ("ISBN is optional; ISBN-10/13 check digits are validated with manual override.",
                      "The seven required inputs must be valid before a copy can be saved.",
                      "Metadata categories outside your approved genre list must be recategorized.",
                      "Photos are compressed and stored in the portable BookLedger data folder."):
-            ttk.Label(duplicate, style="Intake.TLabel", text=f"•  {line}", wraplength=620).pack(anchor="w", pady=5)
+            wrapping_label(duplicate, style="Intake.TLabel", text=f"•  {line}").pack(fill="x", pady=3)
+        mobile, content = titled_panel(body, "Add Books Using Mobile App", padding=16)
+        mobile.pack(fill="x")
+        wrapping_label(content, style="Intake.TLabel", text="Scan ISBN barcodes and capture book photos using the BookLedger Android companion. Transfer individual books or batches directly to your desktop library.").pack(fill="x", pady=(0, 8))
+        button = ttk.Button(content, text="Mobile App Setup", style="Filter.Library.TButton",
+                            command=lambda: BookLedgerApp._open_mobile_setup(self))
+        raster = render_svg_icon(resource_path("assets", "setup-phone.svg"), frame_size=20, content_size=18)
+        if raster is not None:
+            glyph = Image.new("RGBA", raster.size, self._accent if hasattr(self, "_accent") else "#00736f")
+            glyph.putalpha(raster.getchannel("A"))
+            button._phone_icon = ImageTk.PhotoImage(glyph, master=button)
+            button.configure(image=button._phone_icon, compound="left")
+        button.pack(anchor="w")
 
     def _build_sales(self):
         top = ttk.Frame(self.workspace, style="LibraryPanel.TFrame", padding=12)
@@ -2027,9 +2120,9 @@ class BookLedgerApp(_WindowBase):
         parent.columnconfigure(1, weight=2, uniform="metadata")
         parent.rowconfigure(0, weight=1)
 
-        panel = ttk.LabelFrame(parent, text="Metadata Sources", padding=12, style="Settings.TLabelframe")
-        panel.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
-        ttk.Label(panel, style="Intake.TLabel", text="Enabled sources are searched from top to bottom. Drag a source by its handle to change priority.", wraplength=360).pack(anchor="w")
+        panel_container, panel = titled_panel(parent, "Metadata Sources", padding=12)
+        panel_container.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
+        wrapping_label(panel, style="Intake.TLabel", text="Enabled sources are searched from top to bottom. Drag a source by its handle to change priority.").pack(fill="x")
         self._provider_rows = {}
         self._provider_variables = {}
         provider_tooltips = {
@@ -2070,23 +2163,22 @@ class BookLedgerApp(_WindowBase):
         warning = self.provider_settings_store.warning or ""
         config_path = self.provider_settings_store.active_path
         self._provider_config_status = tk.StringVar(value=warning or f"Settings file: {config_path}")
-        self._provider_config_status_label = ttk.Label(panel, style="Intake.TLabel", textvariable=self._provider_config_status, wraplength=360)
-        self._provider_config_status_label.pack(anchor="w", pady=(8, 0))
+        self._provider_config_status_label = wrapping_label(panel, style="Intake.TLabel", textvariable=self._provider_config_status)
+        self._provider_config_status_label.pack(fill="x", pady=(8, 0))
         self._bind_status_color(self._provider_config_status, self._provider_config_status_label)
 
-        planned = ttk.LabelFrame(parent, text="Planned metadata integrations", padding=16, style="Settings.TLabelframe")
-        planned.grid(row=1, column=0, sticky="ew", padx=(0, 8), pady=(8, 0))
+        planned_container, planned = titled_panel(parent, "Planned metadata integrations", padding=16)
+        planned_container.grid(row=1, column=0, sticky="ew", padx=(0, 8), pady=(8, 0))
         for name in ("ISBNdb", "WorldCat", "Goodreads"):
-            ttk.Label(planned, style="Intake.TLabel", text=f"{name} — planned; not integrated.", wraplength=360).pack(anchor="w", pady=2)
+            wrapping_label(planned, style="Intake.TLabel", text=f"{name} — planned; not integrated.").pack(fill="x", pady=2)
 
         diagnostic = ttk.Frame(parent, padding=12, style="LibraryPanel.TFrame")
         diagnostic.grid(row=0, column=1, rowspan=2, sticky="nsew")
         ttk.Label(diagnostic, text="ISBN Lookup Test", style="Dialog.TLabel").pack(anchor="w", pady=(0, 4))
-        ttk.Label(
+        wrapping_label(
             diagnostic, style="Intake.TLabel",
             text="Test one provider's metadata retrieval capability to diagnose missing metadata or provider failures.",
-            wraplength=255,
-        ).pack(anchor="w", pady=(0, 6))
+        ).pack(fill="x", pady=(0, 6))
         self._provider_test_panel = MetadataProviderTestPanel(
             diagnostic, credentials=self._load_api_credentials()
         )
@@ -2103,11 +2195,11 @@ class BookLedgerApp(_WindowBase):
         }
         saved_credentials = self._load_api_credentials()
         for provider_id, (name, credential_label, description) in descriptions.items():
-            section = ttk.LabelFrame(parent, text=name, padding=12, style="Settings.TLabelframe")
-            section.pack(fill="x", anchor="n", pady=(0, 10))
+            section_container, section = titled_panel(parent, name, padding=12)
+            section_container.pack(fill="x", anchor="n", pady=(0, 10))
             section.columnconfigure(0, minsize=140)
             section.columnconfigure(1, weight=1)
-            ttk.Label(section, style="Intake.TLabel", text=description, wraplength=640).grid(row=0, column=0, columnspan=7, sticky="w", pady=(0, 8))
+            wrapping_label(section, style="Intake.TLabel", text=description).grid(row=0, column=0, columnspan=7, sticky="ew", pady=(0, 8))
             field_label = ttk.Label(section, style="Intake.TLabel", text=credential_label)
             field_label.grid(row=1, column=0, sticky="w", padx=(0, 8))
             field_label.bind("<Enter>", lambda event, help_text=description: self._show_hover_tooltip(event, help_text))
@@ -2220,8 +2312,8 @@ class BookLedgerApp(_WindowBase):
 
     def _build_storage_settings(self, parent):
         parent.columnconfigure((0, 1, 2), weight=1, uniform="storage")
-        backups = ttk.LabelFrame(parent, text="Backup and verification", padding=12, style="Settings.TLabelframe")
-        backups.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
+        backups_container, backups = titled_panel(parent, "Backup and verification", padding=12)
+        backups_container.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
         backup_actions = (
             ("Back Up Now", self.create_backup, "Create a verified snapshot of the current library."),
             ("Restore Backup…", self.restore_backup, "Replace the current library with a verified backup."),
@@ -2233,8 +2325,8 @@ class BookLedgerApp(_WindowBase):
             button.pack(fill="x", pady=3)
             self._add_hover_tooltip(button, help_text)
 
-        recovery = ttk.LabelFrame(parent, text="Copy and storage recovery", padding=12, style="Settings.TLabelframe")
-        recovery.grid(row=0, column=1, sticky="nsew", padx=6)
+        recovery_container, recovery = titled_panel(parent, "Copy and storage recovery", padding=12)
+        recovery_container.grid(row=0, column=1, sticky="nsew", padx=6)
         count = self.lifecycle.trash_count()
         recovery_actions = (
             ("Undo Delete", self.restore_latest, "Restore the most recently deleted copy.", "normal" if count else "disabled"),
@@ -2247,8 +2339,8 @@ class BookLedgerApp(_WindowBase):
             button.pack(fill="x", pady=3)
             self._add_hover_tooltip(button, help_text)
 
-        logging_panel = ttk.LabelFrame(parent, text="Diagnostic log", padding=12, style="Settings.TLabelframe")
-        logging_panel.grid(row=0, column=2, sticky="nsew", padx=(6, 0))
+        logging_panel_container, logging_panel = titled_panel(parent, "Diagnostic log", padding=12)
+        logging_panel_container.grid(row=0, column=2, sticky="nsew", padx=(6, 0))
         self.logging_var = tk.BooleanVar(value=self._logging_enabled)
         self.view_log_button = ttk.Button(logging_panel, style="Compact.Filter.Library.TButton", text="View Log", command=self.view_log, state="normal" if self._logging_enabled else "disabled")
         self.view_log_button.pack(fill="x", pady=3)
@@ -2260,8 +2352,8 @@ class BookLedgerApp(_WindowBase):
         logging_toggle.pack(anchor="w", pady=(8, 3))
         self._add_hover_tooltip(logging_toggle, "Save technical diagnostics to a rotating local log file.")
         self.logging_status_var = tk.StringVar(value=self._logging_warning or ("Logging is enabled." if self._logging_enabled else "Logging is off."))
-        self.logging_status_label = ttk.Label(logging_panel, style="Intake.TLabel", textvariable=self.logging_status_var, wraplength=220)
-        self.logging_status_label.pack(anchor="w", pady=(4, 0))
+        self.logging_status_label = wrapping_label(logging_panel, style="Intake.TLabel", textvariable=self.logging_status_var)
+        self.logging_status_label.pack(fill="x", pady=(4, 0))
         self._bind_status_color(self.logging_status_var, self.logging_status_label)
 
     def _build_poster_setup(self, parent):
@@ -2297,20 +2389,29 @@ class BookLedgerApp(_WindowBase):
             self.catalog.add_location, self.catalog.rename_location, self.catalog.delete_location,
             row=1, column=0,
         )
-        themes = ttk.LabelFrame(parent, text="Customize", padding=12, style="Settings.TLabelframe")
-        themes.grid(row=1, column=1, sticky="nsew", padx=(6, 0), pady=(6, 0))
-        ttk.Label(themes, style="Detail.TLabel", text="Choose from themes available in this installation.", wraplength=275).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 8))
-        ttk.Label(themes, style="Intake.TLabel", text="Theme:").grid(row=1, column=0, sticky="w", padx=(0, 6))
-        self.theme_var = tk.StringVar(value=self._theme_label_by_name.get(self._active_theme, self._active_theme))
-        self.theme_selector = ttk.Combobox(
-            themes, style="Library.TCombobox",
-            values=tuple(label for label, _name in self._theme_options),
-            state="readonly",
-            textvariable=self.theme_var,
-            width=22,
-        )
-        self.theme_selector.grid(row=1, column=1, sticky="ew")
-        ttk.Button(themes, style="Intake.LibraryPrimary.TButton", text="Apply", command=self._apply_theme_selection).grid(row=2, column=1, pady=(10, 0), sticky="w")
+        themes_container, themes = titled_panel(parent, "Customize", padding=12)
+        themes_container.grid(row=1, column=1, sticky="nsew", padx=(6, 0), pady=(6, 0))
+        ttk.Label(themes, style="Intake.TLabel", text="Appearance").grid(row=0, column=0, sticky="w")
+        self.theme_var = tk.StringVar(value=self._theme_label_by_name.get(self._active_theme, "Light"))
+        toggle = ttk.Frame(themes, style="Card.TFrame")
+        toggle.grid(row=0, column=1, sticky="ew")
+        for label, _name in THEME_OPTIONS:
+            ttk.Radiobutton(toggle, text=label, value=label, variable=self.theme_var,
+                            style="Accent.TRadiobutton", command=self._apply_theme_selection).pack(side="left", padx=4)
+        ttk.Label(themes, style="Intake.TLabel", text="Accent color").grid(row=1, column=0, columnspan=2, sticky="w", pady=(8, 3))
+        self.accent_var = tk.StringVar(value=resolve_accent(getattr(self, "_accent_name", "Teal")))
+        swatches = ttk.Frame(themes, style="Card.TFrame")
+        swatches.grid(row=2, column=0, columnspan=2, sticky="ew")
+        from PIL import ImageDraw
+        self._accent_swatches = []
+        for name, (base, *_variants) in ACCENTS.items():
+            image = Image.new("RGBA", (24, 24))
+            ImageDraw.Draw(image).ellipse((2, 2, 22, 22), fill=base)
+            photo = ImageTk.PhotoImage(image, master=swatches)
+            self._accent_swatches.append(photo)
+            ttk.Radiobutton(swatches, text=name, image=photo, compound="top",
+                            style="Accent.TRadiobutton", value=name, variable=self.accent_var,
+                            command=lambda: BookLedgerApp._apply_accent_selection(self)).pack(side="left", expand=True)
         themes.columnconfigure((0, 1), weight=1, uniform="customize_columns")
         action_button = {"width": 16, "padding": (8, 6)}
         ttk.Button(themes, style="Compact.Filter.Library.TButton", text="Change Logo", command=self._change_shop_logo, **action_button).grid(row=3, column=0, sticky="ew", padx=(0, 4), pady=(12, 4))
@@ -2447,8 +2548,8 @@ class BookLedgerApp(_WindowBase):
             self.status_var.set(f"Currency is {self.currency}; settings reconciliation will be retried at startup.")
 
     def _build_value_list_editor(self, parent, title, kind, list_values, assignment_count, add_value, rename_value, delete_value, *, row, column):
-        panel = ttk.LabelFrame(parent, text=title, padding=10, style="Settings.TLabelframe")
-        panel.grid(row=row, column=column, sticky="nsew", padx=(0, 6) if column == 0 else (6, 0), pady=(0, 6) if row == 0 else (6, 0))
+        panel_container, panel = titled_panel(parent, title, padding=10)
+        panel_container.grid(row=row, column=column, sticky="nsew", padx=(0, 6) if column == 0 else (6, 0), pady=(0, 6) if row == 0 else (6, 0))
         panel.columnconfigure(0, weight=1)
         panel.rowconfigure(0, weight=1)
         list_frame = ttk.Frame(panel, style="Card.TFrame")
@@ -3610,8 +3711,7 @@ class BookLedgerApp(_WindowBase):
     def purge_data(self):
         if not messagebox.askyesno("Reset BookLedger Data?", "This permanently removes the library database, photos, Trash, posters, application settings (including metadata provider settings and API credentials), and the activity log. BookLedger will create a fresh default configuration when the reset completes. Backups in the root backups folder are retained. Create a backup first if you may need this data.", parent=self):
             return
-        from tkinter import simpledialog
-        typed = simpledialog.askstring("Confirm Purge", "Type PURGE to permanently reset BookLedger data:", parent=self)
+        typed = messagebox.askstring("Confirm Purge", "Type PURGE to permanently reset BookLedger data:", parent=self)
         if typed != "PURGE":
             return
         was_logging_enabled = bool(getattr(self, "_logging_enabled", False))
@@ -3658,7 +3758,11 @@ class BookLedgerApp(_WindowBase):
                 try:
                     apply_theme_to_style(self.theme_style, default_theme)
                     self._active_theme = default_theme
+                    self._accent_name = "Teal"
                     self.config_store.set(("preferences", "theme"), default_theme)
+                    self.config_store.set(("preferences", "accent"), "Teal")
+                    self._configure_style()
+                    self._refresh_palette_widgets()
                 except Exception:
                     pass
             self.provider_settings_store = ProviderSettingsStore(

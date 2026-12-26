@@ -3,11 +3,13 @@ from __future__ import annotations
 from datetime import datetime
 import time
 import tkinter as tk
-from tkinter import messagebox, ttk
+from tkinter import ttk
+from bookledger.ui import dialogs as messagebox
 
 from PIL import Image, ImageTk
 import qrcode
 
+from bookledger.ui.pages import titled_panel, wrapping_label
 from bookledger.resources import render_svg_icon, resource_path
 from bookledger.ui.status_colors import ERROR_COLOR, SUCCESS_COLOR, WARNING_COLOR, status_color_for_theme
 from bookledger.services.mobile_connection import (
@@ -39,18 +41,13 @@ class MobileAppSetupPanel(ttk.Frame):
             row=1, column=0, columnspan=2, sticky="w", pady=(6, 12)
         )
 
-        address_frame = ttk.LabelFrame(self, style="Settings.TLabelframe", text="Available IPv4 addresses", padding=10)
-        address_frame.grid(row=2, column=0, sticky="nsew", padx=(0, 8))
+        address_frame_container, address_frame = titled_panel(self, "Available IPv4 addresses", padding=10)
+        address_frame_container.grid(row=2, column=0, sticky="nsew", padx=(0, 8))
         self.addresses_var = tk.StringVar(value="Searching network interfaces…")
-        ttk.Label(
-            address_frame, style="Intake.TLabel",
-            textvariable=self.addresses_var,
-            justify="left",
-            wraplength=285,
-        ).pack(anchor="nw")
+        wrapping_label(address_frame, style="Intake.TLabel", textvariable=self.addresses_var).pack(fill="x")
         self.discovery_var = tk.StringVar(value="DNS-SD discovery: starting")
-        ttk.Label(address_frame, style="Intake.TLabel", textvariable=self.discovery_var).pack(
-            anchor="nw", pady=(8, 0)
+        wrapping_label(address_frame, style="Intake.TLabel", textvariable=self.discovery_var).pack(
+            fill="x", pady=(8, 0)
         )
         ttk.Label(address_frame, text="Mobile activity", style="Card.TLabel").pack(anchor="w", pady=(14, 0))
         activity = ttk.Frame(address_frame, style="Card.TFrame")
@@ -66,8 +63,8 @@ class MobileAppSetupPanel(ttk.Frame):
         self.bind("<<ThemeChanged>>", self._style_activity, add="+")
         self._style_activity()
 
-        pairing_frame = ttk.LabelFrame(self, style="Settings.TLabelframe", text="Pair Android companion", padding=10)
-        pairing_frame.grid(row=2, column=1, sticky="nsew", padx=(8, 0))
+        pairing_frame_container, pairing_frame = titled_panel(self, "Pair Android companion", padding=10)
+        pairing_frame_container.grid(row=2, column=1, sticky="nsew", padx=(8, 0))
         self.qr_label = ttk.Label(pairing_frame, style="Intake.TLabel", text="Waiting for service…", anchor="center")
         pairing_frame.columnconfigure(0, weight=1)
         pairing_frame.rowconfigure(0, weight=1, minsize=250)
@@ -77,7 +74,7 @@ class MobileAppSetupPanel(ttk.Frame):
             pairing_frame, style="Intake.TLabel",
             textvariable=self.credential_var,
             font=("Consolas", 9),
-            wraplength=285, anchor="center",
+            width=1, wraplength=285, anchor="center",
             justify="center",
         )
         self.credential_label.grid(row=1, column=0, sticky="ew", pady=(8, 4))
@@ -124,28 +121,17 @@ class MobileAppSetupPanel(ttk.Frame):
                                      frame_size=size, content_size=size - 2)
             if raster is not None:
                 self._step_icons.append((icon, raster.getchannel("A")))
-            line = ttk.Label(steps, style="Detail.TLabel", text=f"{row + 1}.  {instruction}", wraplength=600)
-            line.grid(row=row, column=1, sticky="nw", pady=3)
+            line = wrapping_label(steps, style="Detail.TLabel", text=f"{row + 1}.  {instruction}")
+            line.grid(row=row, column=1, sticky="ew", pady=3)
         self._style_steps()
         steps.bind("<<ThemeChanged>>", self._style_steps)
-        lines = []
         ttk.Separator(guide).pack(fill="x", pady=6)
         for message in (
             "If Windows Firewall asks, allow BookLedger on Private networks. BookLedger does not change firewall rules.",
             "Local HTTP requests are authenticated but unencrypted. A network observer could read credentials. "
             "Use a trusted network.",
         ):
-            line = ttk.Label(guide, style="Detail.TLabel", text=message, wraplength=630)
-            line.pack(anchor="w", pady=1)
-            lines.append(line)
-
-        def fit_instructions(event):
-            for line in steps.grid_slaves(column=1):
-                line.configure(wraplength=max(260, event.width - size - 44))
-            for line in lines:
-                line.configure(wraplength=max(300, event.width - 36))
-
-        guide.bind("<Configure>", fit_instructions)
+            wrapping_label(guide, style="Detail.TLabel", text=message).pack(fill="x", pady=1)
 
         self.service.start()
         self.refresh_activity()

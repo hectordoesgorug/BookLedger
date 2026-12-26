@@ -26,7 +26,9 @@ def configure_rounded_styles(style, *, page, surface, line, border, accent):
 
     def install(name, radius, outside, states, children=()):
         radius = round(radius * scale)
-        element = f"BookLedger.{name}.{radius}.border"
+        # Accent changes can occur without switching the underlying Tk theme.
+        colors = tuple((state, tuple(values)) for state, values in states)
+        element = f"BookLedger.{name}.{radius}.{abs(hash(colors))}.border"
         key = (theme, element)
         if key not in style._library_tiles:
             images = [_tile(style.master, radius, outside, *colors) for _, colors in states]
@@ -40,7 +42,7 @@ def configure_rounded_styles(style, *, page, surface, line, border, accent):
         ttk.Style.layout(style, name, [(element, layout)])
 
     for name, radius, outside in (
-        ("Toolbar.TFrame", 10, page), ("Settings.TLabelframe", 10, page), ("CatalogCard.TFrame", 8, page), ("LibraryPanel.TFrame", 10, page),
+        ("Toolbar.TFrame", 10, page), ("CatalogCard.TFrame", 8, page), ("LibraryPanel.TFrame", 10, page),
         ("Recent.TFrame", 8, surface), ("Summary.TFrame", 10, surface),
     ):
         ttk.Style.configure(style, name, background=outside, borderwidth=0)
@@ -69,6 +71,42 @@ def configure_rounded_styles(style, *, page, surface, line, border, accent):
             ("Combobox.textarea", {"sticky": "nswe"}),
         ]}),
     ])
+
+    # ttkbootstrap's default indicators are image elements with fixed colors.
+    # Replace only those elements, keeping native check/radio labels, focus and events.
+    primary = style.lookup("LibraryPrimary.TButton", "background")
+    for control, names in (("Radiobutton", ("Accent.TRadiobutton",)),
+                           ("Checkbutton", ("Settings.TCheckbutton", "Dialog.TCheckbutton"))):
+        size = max(12, round(18 * scale))
+        element = f"BookLedger.{control}.{size}.{abs(hash((surface, primary, border)))}.indicator"
+        key = (theme, element)
+        if key not in style._library_tiles:
+            images = []
+            for checked, disabled in ((False, False), (True, False), (False, True), (True, True)):
+                tile = Image.new("RGBA", (72, 72))
+                draw = ImageDraw.Draw(tile)
+                fill = (line if disabled else primary) if checked else surface
+                edge = fill if checked else border
+                if control == "Radiobutton":
+                    draw.ellipse((5, 5, 66, 66), fill=fill, outline=edge, width=4)
+                    if checked:
+                        draw.ellipse((26, 26, 45, 45), fill="white")
+                else:
+                    draw.rounded_rectangle((5, 5, 66, 66), radius=6, fill=fill, outline=edge, width=4)
+                    if checked:
+                        draw.line((19, 36, 30, 48, 54, 23), fill="white", width=7, joint="curve")
+                images.append(ImageTk.PhotoImage(tile.resize((size, size), Image.Resampling.LANCZOS), master=style.master))
+            ttk.Style.element_create(style, element, "image", images[0],
+                                     ("disabled", "selected", images[3]), ("disabled", images[2]),
+                                     ("selected", images[1]))
+            style._library_tiles[key] = images
+        for name in names:
+            ttk.Style.layout(style, name, [(f"{control}.padding", {"sticky": "nswe", "children": [
+                (element, {"side": "left", "sticky": ""}),
+                (f"{control}.focus", {"side": "left", "sticky": "w", "children": [
+                    (f"{control}.label", {"sticky": "nswe"}),
+                ]}),
+            ]})])
 
 
 def round_badge(label, surface):

@@ -196,7 +196,7 @@ def test_settings_tabs_relocate_controls_and_render_poster_designer(tk_root):
     poster_text = " ".join(texts(4))
     assert all(name in poster_text for name in ("Upload Background", "Save as New Template", "Discard Template", "Select Template", "Title", "Photo"))
     preferences_text = " ".join(texts(5))
-    assert all(name in preferences_text for name in ("Genre", "Format", "Location", "Theme:", "Apply"))
+    assert all(name in preferences_text for name in ("Genre", "Format", "Location", "Appearance", "Accent color", "Light", "Dark"))
     assert "Preview" not in preferences_text
     assert "not available yet" not in preferences_text
     assert "Manage Locations" not in preferences_text
@@ -215,9 +215,7 @@ def test_settings_tabs_relocate_controls_and_render_poster_designer(tk_root):
         isinstance(widget, ttk.Label) and widget.cget("text") == "ⓘ"
         for widget in science_row.winfo_children()
     )
-    theme_selector = next(widget for widget in preference_widgets if isinstance(widget, ttk.Combobox))
-    assert str(theme_selector.cget("state")) == "readonly"
-    assert tuple(theme_selector.cget("values")) == tuple(label for label, _name in harness._theme_options)
+    assert [widget.cget("text") for widget in preference_widgets if isinstance(widget, ttk.Radiobutton)] == ["Light", "Dark", "Teal", "Blue", "Purple", "Amber", "Rose"]
     provider_combo = next(
         widget for widget in tab_widgets(1)
         if isinstance(widget, ttk.Combobox)

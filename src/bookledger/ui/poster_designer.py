@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import tkinter as tk
-from tkinter import filedialog, messagebox, simpledialog, ttk
+from tkinter import filedialog, ttk
+from bookledger.ui import dialogs as messagebox, dialogs as simpledialog
 
 from PIL import Image, ImageTk
 

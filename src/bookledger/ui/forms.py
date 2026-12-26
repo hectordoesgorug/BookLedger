@@ -4,7 +4,8 @@ import threading
 import tkinter as tk
 from pathlib import Path
 from queue import Empty, SimpleQueue
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, ttk
+from bookledger.ui import dialogs as messagebox
 
 from PIL import Image, ImageTk
 
@@ -395,7 +396,6 @@ class BookForm(tk.Toplevel):
         original = self._get("book_details")
         shortened = shorten_description(original)
         if shortened is None:
-            from tkinter import messagebox
 
             messagebox.showinfo(
                 "Book Details Not Shortened",

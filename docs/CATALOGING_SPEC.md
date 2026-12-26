@@ -24,7 +24,7 @@ System-generated stable Copy ID; required Format, Condition, Photo, and Price; L
 - Not for Sale: user intends to keep the copy.
 - Listed: the user has listed the copy on a marketplace.
 - Sold: specifically marked sold; marking it records the current Price and the local date.
-New copies are Available. Add/Edit do not expose status controls; Catalog and Inventory context menus provide explicit status actions. The action for the current status is disabled. Leaving Not for Sale or Sold asks for confirmation; leaving Available or Listed does not. Leaving Sold requires selecting a predefined void reason, records the void timestamp and reason with that sale, and retains the transaction in Sale History excluded from completed-sales revenue.
+New copies are Available. Add/Edit do not expose status controls; Dashboard, Catalog and Inventory context menus provide explicit status actions. The current-status action is disabled and labeled (Current). Leaving Not for Sale or Sold asks for confirmation; leaving Available or Listed does not. Leaving Sold requires selecting a predefined void reason, records the void timestamp and reason with that sale, and retains the transaction in Sale History excluded from completed-sales revenue.
 
 ## Validation
 Required inputs: Title, Author, Genre, Format, Condition, Price > 0 in the configured application currency, Photo.
@@ -54,6 +54,8 @@ ISBN Lookup Test shows each field result, overall status and fetch time for the 
 ## Android companion and intake
 The Android companion scans an ISBN or accepts manual/no-ISBN entry, captures front-cover photographs, and transfers single captures or queued batches to the desktop over the local network. It does not manage the library itself. The desktop stages received captures and catalogs them through the existing Add Book form, one capture at a time. Pairing and transfer use unencrypted local HTTP; pair on a trusted network. See the [mobile guide](../mobile/README.md) for pairing, transfer, permission, and recovery details.
 
+Acquisitions offers desktop intake and a direct shortcut to Settings → Mobile App Setup for Android capture and transfer.
+
 ## Sales
 Add/Edit presents one Price field. It is editable for unsold copies and locked while Sold. Marking Sold validates the current Price and records that amount and today's local date without asking for separate sale details. Sale History retains price/date events. Moving away from Sold requires one of `Marked Sold by Mistake`, `Cancelled Order`, `Returned Order`, or `Test`; the active transaction receives its void timestamp and reason atomically with the copy status update, while its original price/date remain unchanged. A later transition to Sold records a new active transaction using the current Price and date. No returns, reservations, or pending-sale status in v1.
 
@@ -69,6 +71,8 @@ Monthly Revenue groups completed sale events by their recorded Date Sold. The ea
 Books by Genre groups copies by the linked bibliographic record’s genre. Books by Format, Books by Condition and Books by Location use the corresponding fields on each physical copy. Each eligible copy counts once, including Sold copies. All reports exclude copies in Trash or with pending storage operations. Restored copies count again once storage recovery is complete. The charts retain custom values and Not Specified locations. Categories sort by descending count, then alphabetically using SQLite NOCASE with a binary tie-breaker. The page scrollbar reaches the last category and count axis.
 
 ## Dashboard, Catalog, and Inventory
+Global book search is available on Dashboard, Catalog, Inventory, Acquisitions, Sale History and Reports. Settings, About and Update hide the search field, and Ctrl+F on those pages opens Catalog and focuses the retained query.
+
 Dashboard shows active Total Copies (including Sold), titles with at least one active copy, and one counter for each active copy status. Copies in Trash and their sales events are excluded from ordinary views and revenue.
 
 Recently Added Books shows up to five physical copies, newest first by `copies.created_at`. The higher numeric Copy ID comes first when timestamps match. Each card uses the Catalog photo, title, author, genre, status indicators, Copy ID and collection-wide copy numbering. Prices stay off the cards. Double-click opens Details for that copy.

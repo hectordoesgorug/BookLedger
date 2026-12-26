@@ -423,7 +423,7 @@ def test_api_management_fields_and_buttons_share_aligned_columns():
         entries = tuple(subject._api_credential_entries.values())
         assert len({entry.winfo_rootx() for entry in entries}) == 1
         assert len({entry.winfo_width() for entry in entries}) == 1
-        sections = parent.winfo_children()
+        sections = [outer.winfo_children()[1] for outer in parent.winfo_children()]
         row_positions = []
         row_widths = []
         for section in sections:
@@ -818,10 +818,10 @@ def test_context_menu_has_approved_options_order_and_disabled_current_status(mon
     BookLedgerApp.show_copy_context_menu(subject, 42, 10, 20)
     menu = captured["menu"]
     assert captured["colors"] == dict(tearoff=0, background="#213142", foreground="#edf3fa",
-                                      activebackground="#00766e", activeforeground="white",
-                                      disabledforeground="#bfd0df")
+                                      activebackground="#087F7B", activeforeground="white",
+                                      disabledforeground="#8394a6")
     assert [entry["label"] for entry in menu.entries] == [
-        "View Details", "Create Poster", "Mark as Available", "Mark as Listed",
+        "View Details", "Create Poster", "Mark as Available", "Mark as Listed (Current)",
         "Mark as Not for Sale", "Mark as Sold", "Edit Book", "Delete Book",
     ]
     assert menu.entries[3]["state"] == "disabled"
@@ -1318,7 +1318,9 @@ def test_rounded_intake_and_library_controls_reuse_native_elements(resize_window
         root._catalog_action_button = lambda *args, **kw: BookLedgerApp._catalog_action_button(root, *args, **kw)
         BookLedgerApp._build_acquisitions(root)
         root.update_idletasks()
-        intake, rules = root.workspace.winfo_children()
+        canvas = next(w for w in root.workspace.winfo_children() if isinstance(w, tk.Canvas))
+        intake, rules, mobile = canvas.winfo_children()[0].winfo_children()
+        assert mobile.winfo_children()[0].cget("text") == "Add Books Using Mobile App"
         assert intake.cget("style") == rules.cget("style") == "LibraryPanel.TFrame"
         (button,) = root._catalog_action_buttons
         assert isinstance(button, ttk.Button)
@@ -1727,7 +1729,8 @@ def test_preferences_delete_tooltip_has_no_info_icon_and_preserves_row_geometry(
             )
         root.update()
         for title in ("Genre", "Format", "Location"):
-            panel = next(child for child in parent.winfo_children() if isinstance(child, ttk.LabelFrame) and child.cget("text") == title)
+            outer = next(child for child in parent.winfo_children() if child.winfo_children()[0].cget("text") == title)
+            panel = outer.winfo_children()[1]
             list_frame = next(child for child in panel.winfo_children() if isinstance(child, ttk.Frame))
             canvas = next(child for child in list_frame.winfo_children() if isinstance(child, tk.Canvas))
             rows = next(child for child in canvas.winfo_children() if isinstance(child, ttk.Frame))
@@ -1786,11 +1789,11 @@ def test_customize_section_uses_two_equal_button_columns_and_full_width_url_entr
     subject = SimpleNamespace(
         catalog=catalog,
         config_store=SimpleNamespace(get=lambda *_args: ""),
-        _theme_options=(("Flatly", "flatly"), ("Light", "bootstrap-light")),
+        _theme_options=app_module.THEME_OPTIONS,
         _available_theme_names=("flatly", "bootstrap-light"),
-        _theme_name_by_label={"Flatly": "flatly", "Light": "bootstrap-light"},
-        _theme_label_by_name={"flatly": "Flatly", "bootstrap-light": "Light"},
-        _active_theme="flatly",
+        _theme_name_by_label=dict(app_module.THEME_OPTIONS),
+        _theme_label_by_name={key: label for label, key in app_module.THEME_OPTIONS},
+        _active_theme="bootstrap-light",
         _apply_theme_selection=lambda: None,
         _show_hover_tooltip=lambda *_args: None,
         _hide_hover_tooltip=lambda *_args: None,
@@ -1804,12 +1807,14 @@ def test_customize_section_uses_two_equal_button_columns_and_full_width_url_entr
     try:
         BookLedgerApp._build_preferences(subject, parent)
         root.update()
-        customize = next(child for child in parent.winfo_children() if isinstance(child, ttk.LabelFrame) and child.cget("text") == "Customize")
+        outer = next(child for child in parent.winfo_children() if child.winfo_children()[0].cget("text") == "Customize")
+        customize = outer.winfo_children()[1]
         buttons = {child.cget("text"): child for child in customize.winfo_children() if isinstance(child, ttk.Button)}
-        theme_selector = subject.theme_selector
-        assert str(theme_selector.cget("state")) == "readonly"
-        assert tuple(theme_selector.cget("values")) == ("Flatly", "Light")
-        assert subject.theme_var.get() == "Flatly"
+        radios = [w for w in customize.winfo_children() if isinstance(w, ttk.Frame)]
+        assert [w.cget("text") for w in radios[0].winfo_children()] == ["Light", "Dark"]
+        assert [w.cget("text") for w in radios[1].winfo_children()] == list(app_module.ACCENTS)
+        assert subject.theme_var.get() == "Light"
+        assert subject.accent_var.get() == "Teal"
         names = ("Change Logo", "Clear Logo", "Add Logo Link", "Clear Logo Link")
         assert set(names) <= set(buttons)
         assert {buttons[name].cget("width") for name in names} == {16}
@@ -1891,10 +1896,8 @@ def test_theme_selection_applies_only_supported_names_and_persists_for_restart(t
     ) == theme_options
     assert app_module.available_theme_options(
         ("flatly", "bootstrap-light", "bootstrap-dark"), ("alt",)
-    ) == theme_options[1:]
+    ) == theme_options
     assert dict(theme_options) == {
-        "Clam": "clam",
-        "Flatly": "flatly",
         "Light": "bootstrap-light",
         "Dark": "bootstrap-dark",
     }
@@ -1905,7 +1908,7 @@ def test_theme_selection_applies_only_supported_names_and_persists_for_restart(t
         assert style.theme_use() == theme_name
         reloaded = AppConfigStore(config_path)
         assert reloaded.get(("preferences", "theme")) == theme_name
-    assert native_theme_calls == ["clam"]
+    assert native_theme_calls == []
     assert app_module.resolve_theme_name(
         subject._available_theme_names,
         reloaded.get(("preferences", "theme")),
@@ -1919,25 +1922,27 @@ def test_theme_selection_applies_only_supported_names_and_persists_for_restart(t
     assert style.theme_use() == "bootstrap-dark"
     assert reloaded.get(("preferences", "theme")) == "bootstrap-dark"
 
-    subject.theme_var.set("Flatly")
+    subject.theme_var.set("Light")
     assert BookLedgerApp._apply_theme_selection(subject)
     style.fail_on = "bootstrap-dark"
     subject.theme_var.set("Dark")
     assert not BookLedgerApp._apply_theme_selection(subject)
-    assert style.theme_use() == "flatly"
-    assert subject.theme_var.get() == "Flatly"
+    assert style.theme_use() == "bootstrap-light"
+    assert subject.theme_var.get() == "Light"
     assert "Could not apply theme" in status.get()
     assert "NoneType" in status.get()
-    assert reloaded.get(("preferences", "theme")) == "flatly"
+    assert reloaded.get(("preferences", "theme")) == "bootstrap-light"
 
     store.set(("preferences", "theme"), "missing-theme")
-    assert app_module.resolve_theme_name(subject._available_theme_names, "missing-theme", "flatly") == "flatly"
+    assert app_module.resolve_theme_name(subject._available_theme_names, "missing-theme", "bootstrap-light") == "bootstrap-light"
+    for legacy in ("clam", "flatly"):
+        assert app_module.resolve_theme_name(subject._available_theme_names, legacy, "bootstrap-dark") == "bootstrap-light"
     assert AppConfigStore(config_path).get(("preferences", "theme")) == "missing-theme"
 
 
-def test_default_theme_prefers_clam_and_falls_back_to_available_theme():
-    assert app_module.default_theme_name(("flatly", "clam"), "flatly") == "clam"
-    assert app_module.default_theme_name(("flatly", "bootstrap-dark"), "bootstrap-dark") == "flatly"
+def test_default_theme_prefers_light_and_falls_back_to_available_theme():
+    assert app_module.default_theme_name(("bootstrap-dark", "bootstrap-light"), "bootstrap-dark") == "bootstrap-light"
+    assert app_module.default_theme_name(("flatly", "bootstrap-dark"), "bootstrap-dark") == "bootstrap-dark"
     assert app_module.default_theme_name(("bootstrap-dark",), "bootstrap-dark") == "bootstrap-dark"
     assert app_module.default_theme_name((), "") == ""
 
@@ -1993,13 +1998,13 @@ def test_configure_style_uses_the_matching_ttk_configure_call(
     assert any(style_name == "Banner.TButton" for _source, style_name, _options in calls)
     assert {source for source, _name, _options in maps} == {"native" if native_theme else "ttkbootstrap"}
     assert {name for _source, name, _options in maps} == {
-        "Dialog.TEntry", "Danger.Filter.Library.TButton", "Poster.TSpinbox",
+        "Dialog.TEntry", "Danger.Filter.Library.TButton", "Poster.TSpinbox", "Settings.TCheckbutton", "Accent.TRadiobutton",
         "Sidebar.TButton", "SidebarActive.TButton", "Banner.TButton", "Inventory.Treeview",
         "Inventory.Treeview.Heading", "Library.TCombobox", "Search.TEntry",
         "LibraryPrimary.TButton", "Library.TButton", "Dashboard.TButton", "About.Dashboard.TButton", "Settings.TNotebook.Tab",
     }
     inventory_map = next(options for _source, style_name, options in maps if style_name == "Inventory.Treeview")
-    expected_selected = "#344f6d" if active_theme == "bootstrap-dark" else "#d4e5f5"
+    expected_selected = "#1a4752" if active_theme == "bootstrap-dark" else "#badbda"
     expected_text = "#edf3fa" if active_theme == "bootstrap-dark" else "#243447"
     spin = next(options for _, name, options in calls if name == "Poster.TSpinbox")
     assert spin["fieldbackground"] == surface
@@ -2329,7 +2334,7 @@ def test_open_poster_folder_creates_and_opens_the_centralized_directory(tmp_path
 
 
 def test_purge_resets_config_closes_logging_and_reinitializes_application(tmp_path, monkeypatch):
-    import tkinter.simpledialog as simpledialog
+    from bookledger.ui import dialogs as simpledialog
     from bookledger.paths import AppPaths
     from bookledger.db.database import Database
     from bookledger.services.lifecycle import CopyLifecycleService

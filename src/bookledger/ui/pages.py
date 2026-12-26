@@ -4,6 +4,25 @@ import tkinter as tk
 from tkinter import ttk
 
 
+def titled_panel(parent, title, *, padding=12):
+    """Rounded panel with an internal title and an independent content frame."""
+    panel = ttk.Frame(parent, style="LibraryPanel.TFrame", padding=padding)
+    ttk.Label(panel, text=title, style="Dialog.TLabel").pack(anchor="w", pady=(0, 8))
+    content = ttk.Frame(panel, style="Card.TFrame")
+    content.pack(fill="both", expand=True)
+    return panel, content
+
+
+def wrapping_label(parent, **options):
+    label = ttk.Label(parent, width=1, wraplength=250, justify="left", **options)
+    def fit(event):
+        width = max(1, event.width - 4)
+        if int(label.cget("wraplength")) != width:
+            label.configure(wraplength=width)
+    label.bind("<Configure>", fit, add="+")
+    return label
+
+
 def section(parent, title, *, last=False):
     panel = ttk.Frame(parent, style="LibraryPanel.TFrame", padding=(12, 6))
     panel.pack(fill="x", pady=(0, 0 if last else 8))

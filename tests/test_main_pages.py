@@ -94,12 +94,34 @@ def test_main_pages_at_constrained_size(tmp_path, monkeypatch, resize_window):
         monkeypatch.setattr(app, "export_apk", exported)
         for label, theme in desktop.THEME_OPTIONS:
             app.show_page("Settings")
-            app.theme_var.set(label)
-            assert app._apply_theme_selection()
+            app.settings_notebook.select(5)
             app.update()
+            appearance = next(w for w in _descendants(app.settings_notebook)
+                              if isinstance(w, ttk.Radiobutton) and w.cget("text") == label)
+            appearance.invoke()
+            app.update()
+            assert app._active_theme == theme
             assert app.global_search.get() == app.search_entry.get() == "BL-000003"
             assert not app.search_entry.winfo_children()[0].winfo_ismapped()
             notebook = app.settings_notebook
+            notebook.select(5)
+            app.update()
+            for name, (base, light, dark, _) in desktop.ACCENTS.items():
+                swatch = next(w for w in _descendants(notebook)
+                              if isinstance(w, ttk.Radiobutton) and w.cget("text") == name)
+                swatch.invoke()
+                app.update()
+                assert swatch.instate(["selected"])
+                assert app.settings_notebook is notebook and notebook.index("current") == 5
+                assert app.theme_style.lookup("Metric.TLabel", "foreground") == (dark if theme == "bootstrap-dark" else light)
+                assert app.theme_style.lookup("LibraryPrimary.TButton", "background") == base
+                assert app.theme_style.lookup("Error.TLabel", "foreground") == status_color_for_theme(ERROR_COLOR, theme)
+                assert app.config_store.get(("preferences", "accent")) == name
+                assert app.global_search.get() == "BL-000003"
+            app.accent_var.set("Teal")
+            assert app._apply_accent_selection()
+            notebook.select(0)
+            app.update()
             assert len(notebook.tabs()) == 6
             mobile = app._mobile_app_setup_panel
             _check_pairing_geometry(app, mobile, service)
@@ -125,6 +147,17 @@ def test_main_pages_at_constrained_size(tmp_path, monkeypatch, resize_window):
                     [w.winfo_reqwidth() for w in body.winfo_children()]
                 )
                 if i == 1:
+                    explanations = [w for w in _descendants(tab) if isinstance(w, ttk.Label)
+                                    and str(w.cget("text")).startswith(("Enabled sources are", "Test one provider"))]
+                    assert len(explanations) == 2
+                    widths = [w.winfo_width() for w in explanations]
+                    assert all(int(w.cget("wraplength")) == w.winfo_width() - 4 for w in explanations)
+                    app.sidebar_toggle.invoke()
+                    app.update()
+                    assert all(w.winfo_width() > width for w, width in zip(explanations, widths))
+                    assert all(int(w.cget("wraplength")) == w.winfo_width() - 4 for w in explanations)
+                    app.sidebar_toggle.invoke()
+                    app.update()
                     _check_diagnostics(app, theme)
                 if i == 5:
                     app.currency_selector.event_generate("<FocusIn>")
@@ -144,9 +177,18 @@ def test_main_pages_at_constrained_size(tmp_path, monkeypatch, resize_window):
                 _check_filter_popups(app)
             app.show_page("Acquisitions")
             app.update()
-            for panel in app.workspace.winfo_children():
-                assert panel.winfo_y() + panel.winfo_height() <= app.workspace.winfo_height()
+            acquisition_canvas = next(w for w in app.workspace.winfo_children() if isinstance(w, tk.Canvas))
+            panels = acquisition_canvas.winfo_children()[0].winfo_children()
+            assert len(panels) == 3
+            for panel in panels:
                 assert panel.winfo_height() >= panel.winfo_reqheight()
+            acquisition_canvas.yview_moveto(1)
+            app.update()
+            mobile_button = next(w for w in panels[2].winfo_children()[1].winfo_children() if isinstance(w, ttk.Button))
+            assert mobile_button.winfo_rooty() + mobile_button.winfo_height() <= acquisition_canvas.winfo_rooty() + acquisition_canvas.winfo_height()
+            mobile_button.invoke()
+            app.update()
+            assert app.current_page == "Settings" and app.settings_notebook.index("current") == 0
             app.show_page("Sale History")
             app.update()
             assert app.tree.cget("style") == "Inventory.Treeview"
@@ -188,6 +230,12 @@ def test_main_pages_at_constrained_size(tmp_path, monkeypatch, resize_window):
             assert not errors
     finally:
         app._close_application()
+
+
+def _descendants(widget):
+    for child in widget.winfo_children():
+        yield child
+        yield from _descendants(child)
 
 
 def _check_reports(app, breakdown, label, theme):
@@ -291,6 +339,17 @@ def _check_global_search(app, monkeypatch):
     app.update()
     assert hint.winfo_ismapped() and lookup.call_args.args[0] == ""
     app.global_search.set("BL-000003")
+    for page, *_ in desktop.NAVIGATION_ITEMS:
+        app.show_page(page)
+        app.update()
+        assert bool(app.search_frame.winfo_ismapped()) == (page not in desktop.SEARCH_HIDDEN_PAGES)
+        assert app.global_search.get() == "BL-000003"
+        if page in desktop.SEARCH_HIDDEN_PAGES:
+            app.sidebar_toggle.focus_force()
+            app.update()
+            app.sidebar_toggle.event_generate("<Control-f>")
+            app.update()
+            assert app.current_page == "Catalog" and app.focus_get() == entry
 
 
 def _check_steps(app, mobile):
@@ -424,7 +483,7 @@ def _check_popups(app, combos):
             box = f"{popup}.f.l"
             assert app.tk.call("winfo", "ismapped", box)
             for option, expected in (("background", app._surface), ("foreground", app._foreground),
-                                     ("selectbackground", "#00766e"), ("selectforeground", "white")):
+                                     ("selectbackground", app._primary), ("selectforeground", "white")):
                 assert str(app.tk.call(box, "cget", "-" + option)) == expected
             app.tk.call("event", "generate", box, "<KeyPress-Escape>")
             app.update()
@@ -439,7 +498,7 @@ def _check_pairing_geometry(app, mobile, service):
     mobile.clipboard_clear = Mock()
     mobile.clipboard_append = Mock()
     left, = mobile.grid_slaves(row=2, column=0)
-    right = mobile.qr_label.master
+    right = mobile.qr_label.master.master
     for state in ("active", "expired", "paired", "active", "expired"):
         service.paired = state == "paired"
         service.status = "paired" if service.paired else "ready"
@@ -487,10 +546,11 @@ def _check_dialogs(app, monkeypatch, theme):
         app.show_copy_context_menu(42, 10, 20)
         menu, = menus
         for key, color in (("background", app._surface), ("foreground", app._foreground),
-                           ("activebackground", "#00766e"), ("activeforeground", "white"),
-                           ("disabledforeground", app._muted)):
+                           ("activebackground", app._primary), ("activeforeground", "white"),
+                           ("disabledforeground", "#8394a6" if theme == "bootstrap-dark" else "#718096")):
             assert str(menu.cget(key)) == color
         assert menu.entrycget(3, "state") == "disabled"
+        assert menu.entrycget(3, "label") == "Mark as Listed (Current)"
         menu.invoke(0)
         opened.assert_called_once_with(42)
         menu.destroy()
