@@ -56,7 +56,11 @@ The Sale History view lists recorded sale events with Copy ID, Title, Author, Da
 ## Reports
 Inventory Summary counts active physical copies and distinct bibliographic records. Inventory Valuation sums each active copy's recorded Price across all statuses for Total Library Value; Expected Revenue includes only Available and Listed copies. Sales Revenue sums active, non-voided actual sale-event prices, never current copy valuations. Trashed copies and their sales are excluded from ordinary reports.
 
-Monthly Revenue groups completed sale events by their recorded Date Sold. The earliest navigable month is the month of the earliest active bibliographic record's `created_at` date; if no active dated record exists, historical navigation is disabled. Books by Genre counts active physical copies by their assigned genre.
+The chart below Inventory Valuation opens on Monthly Revenue. The ribbon switches charts without changing the selected month. Resizing the window, collapsing the sidebar or changing themes retains the selected view. The selection lasts for the current session.
+
+Monthly Revenue groups completed sale events by their recorded Date Sold. The earliest navigable month is the month of the earliest active bibliographic record's `created_at` date; if no active dated record exists, historical navigation is disabled.
+
+Books by Genre groups copies by the linked bibliographic record’s genre. Books by Format, Books by Condition and Books by Location use the corresponding fields on each physical copy. Each eligible copy counts once, including Sold copies. All reports exclude copies in Trash or with pending storage operations. Restored copies count again once storage recovery is complete. The charts retain custom values and Not Specified locations. Categories sort by descending count, then alphabetically using SQLite NOCASE with a binary tie-breaker. The page scrollbar reaches the last category and count axis.
 
 ## Dashboard, Catalog, and Inventory
 Dashboard shows active Total Copies (including Sold), titles with at least one active copy, and one counter for each active copy status. Copies in Trash and their sales events are excluded from ordinary views and revenue.

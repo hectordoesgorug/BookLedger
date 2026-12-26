@@ -78,10 +78,12 @@ def test_main_pages_at_constrained_size(tmp_path, monkeypatch, resize_window):
         service.candidates = [SimpleNamespace(interface="Test", address="192.0.2.1")]
         service.paired_device_name = "Test phone"
         monkeypatch.setattr(app.reports, "monthly_revenue", lambda *_: {1: 123456789, 28: 2000})
-        monkeypatch.setattr(app.reports, "books_by_genre", lambda: [
-            {"genre": "History and literature " * 5, "copy_count": 12},
-            {"genre": "Art", "copy_count": 3},
-        ])
+        monkeypatch.setattr(app.reports, "earliest_recorded_book_date", lambda: desktop.date(2000, 1, 1))
+        breakdown = Mock(side_effect=lambda field: [
+            {field: "History and literature " * 5, "copy_count": 12},
+            {field: "Art", "copy_count": 3},
+        ] + [{field: str(i), "copy_count": 1} for i in range(20)] if field != "location" else [])
+        monkeypatch.setattr(app.reports, "copy_breakdown", breakdown)
         browser = Mock(return_value=True)
         monkeypatch.setattr(desktop.webbrowser, "open", browser)
         _check_global_search(app, monkeypatch)
@@ -149,14 +151,7 @@ def test_main_pages_at_constrained_size(tmp_path, monkeypatch, resize_window):
 
             app.show_page("Reports")
             app.update()
-            for chart in (app._revenue_canvas, app._genre_canvas):
-                assert chart.cget("background") == app._surface
-                assert chart.bbox("all")[0] >= 0
-                assert chart.bbox("all")[2] <= chart.winfo_width()
-            genre = app._genre_canvas
-            labels = [genre.bbox(item) for item in genre.find_all()
-                      if genre.type(item) == "text" and genre.itemcget(item, "text").startswith(("History", "Art"))]
-            assert labels[0][3] < labels[1][1]
+            _check_reports(app, breakdown, label, theme)
 
             app.show_page("About")
             app.update()
@@ -187,6 +182,68 @@ def test_main_pages_at_constrained_size(tmp_path, monkeypatch, resize_window):
             assert not errors
     finally:
         app._close_application()
+
+
+def _check_reports(app, breakdown, label, theme):
+    buttons = app._report_buttons
+    assert list(buttons) == ["Monthly Revenue", "Genre", "Format", "Condition", "Location"]
+    assert app._report_view == "Monthly Revenue"
+    assert app._report_next.instate(["disabled"])
+    app._report_prev.invoke()
+    month = app._month_shift(app._report_today, -1)
+    assert app._report_month == month
+    breakdown.reset_mock()
+    other = next(name for name, key in desktop.THEME_OPTIONS if key != theme)
+    ribbon_width = buttons["Monthly Revenue"].master.winfo_width()
+    for name, button in buttons.items():
+        if name in ("Genre", "Format"):
+            button.focus_force()
+            app.update()
+            button.event_generate("<space>" if name == "Genre" else "<Return>")
+        else:
+            button.invoke()
+        app.update()
+        chart = app._revenue_canvas if name == "Monthly Revenue" else app._breakdown.canvas
+        assert chart.winfo_ismapped()
+        assert app._revenue_canvas.winfo_ismapped() != app._breakdown.canvas.winfo_ismapped()
+        assert chart.cget("background") == app._surface
+        assert chart.bbox("all")[0] >= 0
+        assert chart.bbox("all")[2] <= chart.winfo_width()
+        assert chart.bbox("all")[3] <= chart.winfo_height()
+        assert button.winfo_width() >= button.winfo_reqwidth()
+        assert button.master.winfo_width() == ribbon_width
+        assert [key for key, b in buttons.items() if "Primary" in b.cget("style")] == [name]
+        if name == "Location":
+            assert chart.itemcget(chart.find_all()[0], "text") == "No inventory data"
+        elif name != "Monthly Revenue":
+            assert app._breakdown.heading.cget("text") == f"Books by {name}"
+            labels = [chart.bbox(item) for item in chart.find_all()
+                      if chart.type(item) == "text" and chart.itemcget(item, "text").startswith(("History", "Art"))]
+            assert labels[0][3] < labels[1][1]
+            assert chart.winfo_height() > app.workspace.winfo_height()
+            page = next(w for w in app.workspace.winfo_children() if isinstance(w, tk.Canvas))
+            page.yview_moveto(1)
+            app.update()
+            assert chart.winfo_rooty() + chart.bbox("all")[3] <= page.winfo_rooty() + page.winfo_height()
+            page.yview_moveto(0)
+        width = chart.winfo_width()
+        app.sidebar_toggle.invoke()
+        app.update()
+        assert chart.winfo_width() > width and app._report_view == name
+        app.sidebar_toggle.invoke()
+        for target in (other, label):
+            app.theme_var.set(target)
+            assert app._apply_theme_selection()
+            app.update()
+            assert app._report_view == name and chart.cget("background") == app._surface
+            assert app._report_month == month
+    buttons["Genre"].invoke()
+    buttons["Monthly Revenue"].invoke()
+    app.update()
+    assert app._report_month_label.cget("text") == month.strftime("%B %Y")
+    assert [call.args[0] for call in breakdown.call_args_list] == ["genre", "format", "condition", "location"]
+    app._report_next.invoke()
+    assert app._report_month == app._report_today
 
 
 def _check_global_search(app, monkeypatch):

@@ -69,11 +69,17 @@ class ReportService:
         return {int(row["day"]): int(row["revenue"]) for row in rows if 1 <= int(row["day"]) <= end_day}
 
     def books_by_genre(self) -> list[dict[str, int | str]]:
+        return self.copy_breakdown("genre")
+
+    def copy_breakdown(self, field: str) -> list[dict[str, int | str]]:
+        column = {"genre": "b.genre", "format": "c.format", "condition": "c.condition",
+                  "location": "c.location"}[field]
         with self.db.connect() as conn:
             rows = conn.execute(
-                f"""SELECT b.genre,COUNT(*) AS copy_count FROM copies c
+                f"""SELECT {column} AS category, COUNT(*) AS copy_count FROM copies c
                     JOIN book_records b ON b.id=c.book_id
                     WHERE {self._active_copy_predicate()}
-                    GROUP BY b.genre ORDER BY copy_count DESC,b.genre COLLATE NOCASE"""
+                    GROUP BY {column}
+                    ORDER BY copy_count DESC, category COLLATE NOCASE, category COLLATE BINARY"""
             ).fetchall()
-        return [{"genre": str(row["genre"]), "copy_count": int(row["copy_count"])} for row in rows]
+        return [{field: row["category"], "copy_count": row["copy_count"]} for row in rows]

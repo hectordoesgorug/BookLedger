@@ -8,7 +8,9 @@ At 96 DPI, Catalog cards are 190 pixels wide with 166 by 249 pixel portrait prev
 
 Catalog titles use 11-point bold type, authors use 9 points and genre badges, copy numbers and Copy IDs use 8 points. The title and author still allow two measured lines each. Dashboard statistics, Catalog cards and the two Acquisitions panels have rounded borders. The related actions and Catalog and Inventory filter controls use rounded native ttk styles.
 
-Phase 3A extends the rounded native controls to Acquisitions, Sale History, Reports, Settings, About and Update. Sale History uses the Inventory table style and keeps voided rows struck through. Report totals and charts reflow with the workspace. Settings keeps all six tabs, with scrolling for taller forms. The offline guide and release notes follow the current theme. Update actions wrap onto additional rows when space is limited.
+Phase 3A extends the rounded native controls to Acquisitions, Sale History, Reports, Settings, About and Update. Sale History uses the Inventory table style and keeps voided rows struck through. Settings keeps all six tabs, with scrolling for taller forms. The offline guide and release notes follow the current theme. Update actions wrap onto additional rows when space is limited.
+
+Reports keeps Inventory Summary and Inventory Valuation above one expandable chart. A vertical ribbon switches between Monthly Revenue and physical-copy counts by genre, format, condition or location. The selected view and month survive sidebar and theme changes. Long category lists use the page scrollbar.
 
 The main window starts with the sidebar expanded and targets a 1280 by 850 client area within the Windows work area. The chevron beside the page title toggles the sidebar for the current session. The compact view retains the app icon, navigation tooltips and connection indicator. Dashboard counters and acquisition labels use larger type. Dashboard and Catalog share rounded genre badges. The Catalog and Inventory filter panels have rounded borders and their native dropdown lists follow the active theme.
 

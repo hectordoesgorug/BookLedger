@@ -91,6 +91,53 @@ def test_books_by_genre_counts_physical_copies_in_descending_order(tmp_path):
     ]
 
 
+def test_breakdowns_follow_summary_through_trash_restore_and_pending_storage(tmp_path):
+    from bookledger.services.catalog import CatalogService
+    from bookledger.services.lifecycle import CopyLifecycleService
+
+    db = _report_db(tmp_path)
+    reports = ReportService(db)
+    catalog = CatalogService(db)
+    lifecycle = CopyLifecycleService(db, tmp_path)
+    (tmp_path / "photos").mkdir(exist_ok=True)
+    (tmp_path / "photos/test.jpg").write_bytes(b"fixture")
+    with db.connect() as conn:
+        conn.execute("UPDATE copies SET format='Zine', condition='Signed', location='West' WHERE id=3")
+        conn.execute("UPDATE copies SET format='Album', condition='Fine', location='attic' WHERE id=6")
+
+    def groups(field):
+        return [(r[field], r["copy_count"]) for r in reports.copy_breakdown(field)]
+
+    def check_total(total):
+        assert catalog.counts()["Total copies"] == total
+        for field in ("genre", "format", "condition", "location"):
+            assert sum(count for _, count in groups(field)) == total
+
+    check_total(6)
+    assert catalog.counts()["Distinct Titles"] == 2
+    assert catalog.counts()["Sold"] == 3
+    assert groups("genre") == [("A", 5), ("B", 1)]
+    assert groups("format") == [("Paperback", 4), ("Album", 1), ("Zine", 1)]
+    assert groups("condition") == [("Good", 4), ("Fine", 1), ("Signed", 1)]
+    assert groups("location") == [("Not Specified", 4), ("attic", 1), ("West", 1)]
+    lifecycle.trash_copy(3)
+    check_total(5)
+    assert reports.monthly_revenue(2026, 10) == {4: 7500}
+    assert lifecycle.restore_latest() == 3
+    check_total(6)
+    assert reports.monthly_revenue(2026, 10) == {4: 20000}
+    with db.connect() as conn:
+        conn.execute("INSERT INTO storage_operations(operation,copy_id) VALUES('trash',3)")
+    check_total(5)
+    assert groups("location") == [("Not Specified", 4), ("attic", 1)]
+    assert reports.monthly_revenue(2026, 10) == {4: 7500}
+    assert reports.inventory_valuation() == {
+        "total_library_value": 180000, "expected_revenue": 30000, "sales_revenue": 16500,
+    }
+    with pytest.raises(KeyError):
+        reports.copy_breakdown("price_minor")
+
+
 def test_empty_inventory_and_sales_have_clean_report_data(tmp_path):
     reports = ReportService(Database(tmp_path / "empty.sqlite3"))
 
@@ -102,6 +149,8 @@ def test_empty_inventory_and_sales_have_clean_report_data(tmp_path):
     }
     assert reports.monthly_revenue(2026, 10) == {}
     assert reports.books_by_genre() == []
+    for field in ("genre", "format", "condition", "location"):
+        assert reports.copy_breakdown(field) == []
 
 
 class _SortTree:

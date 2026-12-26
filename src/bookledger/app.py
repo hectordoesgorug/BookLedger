@@ -21,6 +21,7 @@ from bookledger import __version__
 from bookledger.ui.updates import UpdatePage
 from bookledger.ui.rounded import configure_rounded_styles, round_badge
 from bookledger.ui.dashboard import build_dashboard
+from bookledger.ui.reports import BreakdownChart
 from bookledger.ui.pages import metric, responsive_row, scrolling_body, section
 from bookledger.services.updates import REPOSITORY_URL
 from bookledger.config import APP_NAME, BOOK_CONDITIONS, COPY_STATUSES
@@ -527,6 +528,7 @@ class BookLedgerApp(_WindowBase):
         configure("Settings.TLabelframe.Label", background=background, foreground=foreground,
                   font=("Segoe UI", 11, "bold"))
         configure("Settings.TCheckbutton", background=surface, foreground=foreground)
+        configure("Report.Filter.Library.TButton", font=("Segoe UI", 10, "bold"))
         configure("Compact.Filter.Library.TButton", padding=(6, 5), font=("Segoe UI", 9))
         configure("Primary.TButton", padding=(12, 8), font=("Segoe UI", 10, "bold"))
         configure("Invalid.TEntry", fieldbackground="#fff0f0")
@@ -1838,7 +1840,10 @@ class BookLedgerApp(_WindowBase):
 
     def _build_reports(self):
         counts = self.catalog.counts()
-        body = scrolling_body(self.workspace, self._mousewheel_router)
+        viewport = scrolling_body(self.workspace, self._mousewheel_router, fill_height=True)
+        viewport.columnconfigure(0, weight=1)
+        body = ttk.Frame(viewport, style="Workspace.TFrame")
+        body.grid(sticky="nsew")
         summary = section(body, "Inventory Summary")
         cards = [metric(summary, label, counts.get(label, 0), "Summary.TFrame")
                  for label in ("Total copies", "Distinct Titles", *COPY_STATUSES)]
@@ -1848,29 +1853,56 @@ class BookLedgerApp(_WindowBase):
                    for label, key in (("Total Library Value", "total_library_value"),
                                       ("Expected Revenue", "expected_revenue"),
                                       ("Sales Revenue", "sales_revenue"))]
-        charts = ttk.Frame(body, style="Workspace.TFrame")
-        charts.pack(fill="x")
-        self._build_monthly_revenue_chart(charts)
-        self._build_genre_chart(charts)
+        charts = ttk.Frame(body, style="LibraryPanel.TFrame", padding=12)
+        charts.pack(fill="both", expand=True)
+        ribbon = ttk.Frame(charts, style="Card.TFrame")
+        ribbon.pack(side="left", fill="y", padx=(0, 12))
+
+        def activate(event):
+            event.widget.invoke()
+            return "break"
+
+        self._report_buttons = {}
+        for name in ("Monthly Revenue", "Genre", "Format", "Condition", "Location"):
+            button = ttk.Button(ribbon, text=name, command=lambda view=name: self._select_report(view))
+            button.pack(fill="x", pady=(0, 6))
+            button.bind("<space>", activate)
+            button.bind("<Return>", activate)
+            self._report_buttons[name] = button
+        ttk.Separator(charts, orient="vertical").pack(side="left", fill="y", padx=(0, 12))
+        self._revenue_panel = ttk.Frame(charts, style="Card.TFrame")
+        self._breakdown = BreakdownChart(charts, self.reports)
+        self._select_report(getattr(self, "_report_view", "Monthly Revenue"))
         body.update_idletasks()
         responsive_row(summary, cards, (6, 3, 2, 1))
         responsive_row(valuation, amounts, (3, 1))
-        responsive_row(charts, charts.winfo_children(), (2, 1), minimum=390)
+
+    def _select_report(self, name):
+        self._report_view = name
+        for view, button in self._report_buttons.items():
+            button.configure(style="Intake.LibraryPrimary.TButton" if view == name else "Report.Filter.Library.TButton")
+        if name == "Monthly Revenue":
+            self._breakdown.pack_forget()
+            if not self._revenue_panel.winfo_children():
+                self._build_monthly_revenue_chart(self._revenue_panel)
+            self._revenue_panel.pack(fill="both", expand=True)
+        else:
+            self._revenue_panel.pack_forget()
+            self._breakdown.pack(fill="both", expand=True)
+            self._breakdown.show(name)
 
     @staticmethod
     def _month_shift(value: date, amount: int) -> date:
         month_index = value.year * 12 + value.month - 1 + amount
         return date(month_index // 12, month_index % 12 + 1, 1)
 
-    def _build_monthly_revenue_chart(self, parent):
-        panel = ttk.Frame(parent, style="LibraryPanel.TFrame", padding=12)
+    def _build_monthly_revenue_chart(self, panel):
         ttk.Label(panel, text="Monthly Revenue", style="DashboardHeading.TLabel").pack(anchor="w", pady=(0, 8))
         self._report_today = date.today().replace(day=1)
         earliest = self.reports.earliest_recorded_book_date()
         self._report_earliest_month = earliest.replace(day=1) if earliest else None
-        self._report_month = self._report_today
-        if self._report_earliest_month and self._report_earliest_month > self._report_today:
-            self._report_month = self._report_earliest_month
+        previous = getattr(self, "_report_month", self._report_today)
+        self._report_month = max(self._report_earliest_month or self._report_today, min(previous, self._report_today))
         nav = ttk.Frame(panel, style="Card.TFrame")
         nav.pack(fill="x", pady=(0, 6))
         self._report_prev = ttk.Button(nav, text="Previous", style="Filter.Library.TButton", command=lambda: self._move_report_month(-1))
@@ -1880,9 +1912,10 @@ class BookLedgerApp(_WindowBase):
         self._report_next = ttk.Button(nav, text="Next", style="Filter.Library.TButton", command=lambda: self._move_report_month(1))
         self._report_next.pack(side="right")
         self._revenue_empty = ttk.Label(panel, text="No sales data for this month", style="Detail.TLabel", anchor="center")
-        self._revenue_canvas = tk.Canvas(panel, highlightthickness=0, width=1, height=260, background=self._surface)
+        self._revenue_canvas = tk.Canvas(panel, highlightthickness=0, width=1, height=190, background=self._surface)
         self._revenue_canvas.pack(fill="both", expand=True)
         self._revenue_canvas.bind("<Configure>", lambda _event: self._draw_monthly_revenue())
+        self._revenue_canvas.bind("<<ThemeChanged>>", lambda _event: self._draw_monthly_revenue())
         self._update_monthly_revenue()
 
     def _move_report_month(self, amount):
@@ -1915,6 +1948,7 @@ class BookLedgerApp(_WindowBase):
         if not getattr(self, "_monthly_revenue", None) or not self._revenue_canvas.winfo_exists():
             return
         canvas = self._revenue_canvas
+        canvas.configure(background=self._surface)
         width, height = max(canvas.winfo_width(), 300), max(canvas.winfo_height(), 190)
         canvas.delete("all")
         font = tkfont.Font(root=canvas, family="Segoe UI", size=9)
@@ -1931,71 +1965,21 @@ class BookLedgerApp(_WindowBase):
             canvas.create_line(left, y, right, y, fill=self._line)
             canvas.create_text(left - 7, y, text=self.money(amount), anchor="e", fill=self._muted, font=("Segoe UI", 9))
         slot = (right - left) / days
-        bar_width = max(2, min(16, slot * .68))
+        bar_width = max(2, min(36, slot * .68))
         for day, value in self._monthly_revenue.items():
             x = left + (day - .5) * slot
             y = bottom - (bottom - top) * value / scale
             canvas.create_rectangle(x - bar_width / 2, y, x + bar_width / 2, bottom, fill=self._accent, outline="")
-        for day in sorted(set([1, 5, 10, 15, 20, 25, days])):
+        ticks = [1]
+        gap = font.measure("00") + 8
+        for day in range(5, days, 5):
+            if min(day - ticks[-1], days - day) * slot >= gap:
+                ticks.append(day)
+        for day in [*ticks, days]:
             x = left + (day - .5) * slot
             canvas.create_text(x, bottom + 15, text=str(day), fill=self._muted, font=("Segoe UI", 9))
         canvas.create_text((left + right) / 2, height - 16, text="Day", fill=self._foreground, font=("Segoe UI", 9, "bold"))
         canvas.create_text(12, (top + bottom) / 2, text=f"Revenue ({self.currency})", angle=90, fill=self._foreground, font=("Segoe UI", 9, "bold"))
-
-    def _build_genre_chart(self, parent):
-        panel = ttk.Frame(parent, style="LibraryPanel.TFrame", padding=12)
-        ttk.Label(panel, text="Books by Genre", style="DashboardHeading.TLabel").pack(anchor="w", pady=(0, 8))
-        self._genre_rows = self.reports.books_by_genre()
-        if not self._genre_rows:
-            ttk.Label(panel, text="No inventory data", style="Detail.TLabel", anchor="center").pack(fill="both", expand=True, pady=25)
-            return
-        chart_frame = ttk.Frame(panel, style="Card.TFrame")
-        chart_frame.pack(fill="both", expand=True)
-        canvas = tk.Canvas(chart_frame, highlightthickness=0, width=1, height=260, background=self._surface)
-        scroll = ttk.Scrollbar(chart_frame, orient="vertical", command=canvas.yview)
-        canvas.configure(yscrollcommand=scroll.set)
-        canvas.pack(side="left", fill="both", expand=True)
-        scroll.pack(side="right", fill="y")
-        wheel_router = getattr(self, "_mousewheel_router", None)
-        if wheel_router is not None:
-            wheel_router.register(canvas, chart_frame)
-        canvas.bind("<Configure>", lambda _event: self._draw_genre_chart(canvas))
-        self._genre_canvas = canvas
-        self._draw_genre_chart(canvas)
-
-    def _draw_genre_chart(self, canvas):
-        if not self._genre_rows or not canvas.winfo_exists():
-            return
-        width = max(canvas.winfo_width(), 280)
-        font = tkfont.Font(root=canvas, family="Segoe UI", size=9)
-        max_count = max(row["copy_count"] for row in self._genre_rows)
-        longest = max(font.measure(row["genre"]) for row in self._genre_rows)
-        plot_left = min(longest + 44, width * .55)
-        plot_right = width - font.measure(str(max_count)) - 14
-        top, axis_height = 8, 52
-        canvas.delete("all")
-        y = top
-        for row in self._genre_rows:
-            label = canvas.create_text(plot_left - 8, y, text=row["genre"], width=plot_left - 38,
-                                       justify="right", anchor="ne", fill=self._foreground, font=("Segoe UI", 9))
-            label_bottom = canvas.bbox(label)[3]
-            center = (y + label_bottom) / 2
-            bar_end = plot_left + (plot_right - plot_left) * row["copy_count"] / max_count
-            canvas.create_rectangle(plot_left, center - 8, bar_end, center + 8, fill=self._accent, outline="")
-            canvas.create_text(bar_end + 4, center, text=str(row["copy_count"]), anchor="w",
-                               fill=self._foreground, font=("Segoe UI", 9))
-            y = label_bottom + 16
-        height = y + axis_height
-        canvas.create_line(plot_left, y, plot_right, y, fill=self._muted)
-        step = max(1, (max_count + 3) // 4)
-        ticks = list(range(0, max_count, step)) + [max_count]
-        for tick in sorted(set(ticks)):
-            x = plot_left + (plot_right - plot_left) * tick / max_count
-            canvas.create_line(x, y, x, y + 4, fill=self._muted)
-            canvas.create_text(x, height - axis_height + 13, text=str(tick), fill=self._muted, font=("Segoe UI", 9))
-        canvas.create_text((plot_left + plot_right) / 2, height - 15, text="Count", fill=self._foreground, font=("Segoe UI", 9, "bold"))
-        canvas.create_text(12, (top + y) / 2, text="Genre", angle=90, fill=self._foreground, font=("Segoe UI", 9, "bold"))
-        canvas.configure(scrollregion=(0, 0, width, height))
 
     def _build_settings(self):
         notebook = ttk.Notebook(self.workspace, style="Settings.TNotebook")

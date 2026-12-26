@@ -998,3 +998,29 @@ Both desktop runs skipped 17 provider diagnostics. The fixture looks under Tclâ€
 The four-theme application test checked the five aligned icons, pairing card geometry, security disclosures, teal headings, four shortcuts, all ten guide pages and Back/Next. Mouse and keyboard activation sent the expected license and notices URLs to a mocked browser. Ctrl+F, clicking the hint, Enter, clearing, changing pages and switching themes kept the hint separate from the query. Catalog already matches permanent IDs through `c.copy_code LIKE ?`.
 
 The local capture harness ran with `.venv/Scripts/python.exe -X utf8 build/review86a.py before` and `.venv/Scripts/python.exe -X utf8 build/review86a.py after` using disposable books and simulated pairing. At 96 DPI the 32 pairs cover Mobile App Setup, About, guide page 5 and a Copy ID search at 1280 by 850 and 1000 by 650 in Light, Dark, Clam and Flatly. The four shortcuts fit on one row at both sizes. The harness and gallery remain outside version control. Higher physical DPI, live phone pairing, browser launch, hosted CI and owner acceptance remain unverified.
+
+## Reports workspace and inventory breakdowns
+
+Local Windows checks ran from the repository root with working changes over `2b33631`.
+
+| PowerShell command | Result |
+| --- | --- |
+| `.venv/Scripts/python.exe -m pytest -q tests/test_reports.py --tb=short` | 15 passed, 0 skipped, 0 failed |
+| `$env:BOOKLEDGER_PAGE_TEST_CHILD='1'; .venv/Scripts/python.exe -m pytest -q --tb=short tests/test_reports.py tests/test_main_pages.py` | 16 passed, 0 skipped, 0 failed |
+| `.venv/Scripts/python.exe -m pytest -q -ra --tb=short --junitxml=build/desktop87.xml` | 716 passed, 19 skipped, 0 failed before the keyboard fix |
+| `.venv/Scripts/python.exe -m pytest -q -rs tests/test_app_callbacks.py::test_dashboard_metrics_actions_and_recent_gallery` | 1 passed, 0 skipped, 0 failed |
+| `.venv/Scripts/python.exe -m pytest -q -rs 'tests/test_app_callbacks.py::test_sidebar_footer_fits_with_all_navigation_buttons_at_minimum_window_size[1000x650+0+0-1.3333333333333333-bootstrap-dark]'` | 1 passed, 0 skipped, 0 failed |
+| `.venv/Scripts/python.exe -m pytest -q -ra --tb=short --junitxml=build/desktop87final.xml` | 716 passed, 19 skipped, 0 failed |
+| `.venv/Scripts/python.exe -m pytest -q -rs 'tests/test_app_callbacks.py::test_sidebar_footer_fits_with_all_navigation_buttons_at_minimum_window_size[1000x650+0+0-1.3333333333333333-clam]'` | 1 passed, 0 skipped, 0 failed |
+| `.venv/Scripts/python.exe -m pytest -q -rs 'tests/test_app_callbacks.py::test_sidebar_footer_fits_with_all_navigation_buttons_at_minimum_window_size[1000x650+0+0-1.3333333333333333-flatly]'` | 1 passed, 0 skipped, 0 failed |
+| `.venv/Scripts/python.exe -m compileall -q src tests`, `.venv/Scripts/python.exe -m pip check`, `build/phase1-tools/actionlint.exe .github/workflows/ci.yml` and `git diff --check` | Passed |
+
+The focused run used the page test's direct child mode. The full run used normal process isolation. An intermediate edit misplaced a geometry assertion and caused a collection error. Moving it into the Reports helper restored collection. The first desktop run skipped 17 provider diagnostics because the fixture checks the Tcl library for `ttk/sizegrip.tcl`. The Dashboard and Dark sidebar tests skipped during Tk initialization and passed separately. The final desktop run skipped the same 17 provider diagnostics and two sidebar tests during Tcl/Tk startup. The Clam and Flatly sidebar cases each passed in a separate process.
+
+A disposable SQLite library verified physical-copy counts against Inventory Summary, including multiple copies of one title, Sold copies, custom values, Not Specified locations, Trash, restoration and pending operations. The tests also checked tie ordering, empty reports, daily sales, voided sales and valuation. The application test used controlled chart data to check month retention, long labels, end-of-list scrolling, sidebar resizing, theme changes and one query per breakdown during a page visit.
+
+### Reports on Windows
+
+The local harness ran with `.venv/Scripts/python.exe -X utf8 build/review87.py views`. It used 16 disposable copies across 15 titles and nine historical sales. The first harness attempt accessed the theme control before opening Settings. The corrected harness initialized Settings first. The final run captured all five views in Clam, Flatly, Light and Dark at 96 DPI. The 1000 by 650 captures show the page scrolled to the chart. In Light and Dark each chart measured 568 pixels wide at that size, 848 at 1280 by 850, 994 with the sidebar collapsed at 1280 by 850, and 1488 maximized at 1920 by 1009.
+
+`.venv/Scripts/python.exe -X utf8 build/gallery87.py` checked all 80 PNG files, their dimensions and the review ZIP. The captures preceded a keyboard-only fix. In the disposable app, Tab moved focus but Space failed to select Genre. The runtime TButton bindings lacked Space. After binding Space and Return on the five report buttons, `.venv/Scripts/python.exe -X utf8 build/keyboard87.py keyboard` passed simulated Tab and Space activation across the four breakdowns and retained the view and historical month after a theme change through Settings. The page regression also exercises Return. The harnesses and captures remain outside version control. Physical higher DPI, hosted CI on these changes and owner acceptance remain unverified.
