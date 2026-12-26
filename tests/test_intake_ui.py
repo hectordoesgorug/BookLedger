@@ -911,3 +911,32 @@ def test_clear_cancels_lookup_callbacks_and_allows_a_new_lookup(form, monkeypatc
     assert new_id != old_id
     assert widget._get("title") == ""
     assert widget.metadata_status.get() == "Looking up ISBN…"
+
+
+def test_duplicate_and_comparison_dialog_choices(form, monkeypatch):
+    widget, root, _ = form
+    root.deiconify()
+    widget.deiconify()
+    root.update()
+
+    def choose(dialog):
+        dialog.update()
+        assert dialog.grab_current() == dialog
+        assert str(dialog.transient()) == str(widget)
+        buttons = [child for frame in dialog.winfo_children() for child in frame.winfo_children()
+                   if isinstance(child, ttk.Button)]
+        if dialog.title() == "Possible Duplicate Books":
+            frame, = dialog.winfo_children()
+            listing = next(w for w in frame.winfo_children() if isinstance(w, tk.Listbox))
+            listing.selection_clear(0, "end")
+            listing.selection_set(1)
+            buttons = [child for group in frame.winfo_children() for child in group.winfo_children()
+                       if isinstance(child, ttk.Button)]
+        next(b for b in buttons if b.cget("text") == action).invoke()
+
+    monkeypatch.setattr(tk.Toplevel, "wait_window", choose)
+    matches = [dict(id=i, title="The same title", author="Same author") for i in (7, 11)]
+    for action, expected in (("Use Selected Record", 11), ("Create Separate Record", "separate"), ("Cancel", None)):
+        assert widget._choose_no_isbn_match(matches) == expected
+    for action, expected in (("Keep Original", "original"), ("Use Shortened", "shortened"), ("Cancel", None)):
+        assert widget._description_comparison("Original " * 100, "Candidate") == expected

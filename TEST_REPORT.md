@@ -1024,3 +1024,29 @@ A disposable SQLite library verified physical-copy counts against Inventory Summ
 The local harness ran with `.venv/Scripts/python.exe -X utf8 build/review87.py views`. It used 16 disposable copies across 15 titles and nine historical sales. The first harness attempt accessed the theme control before opening Settings. The corrected harness initialized Settings first. The final run captured all five views in Clam, Flatly, Light and Dark at 96 DPI. The 1000 by 650 captures show the page scrolled to the chart. In Light and Dark each chart measured 568 pixels wide at that size, 848 at 1280 by 850, 994 with the sidebar collapsed at 1280 by 850, and 1488 maximized at 1920 by 1009.
 
 `.venv/Scripts/python.exe -X utf8 build/gallery87.py` checked all 80 PNG files, their dimensions and the review ZIP. The captures preceded a keyboard-only fix. In the disposable app, Tab moved focus but Space failed to select Genre. The runtime TButton bindings lacked Space. After binding Space and Return on the five report buttons, `.venv/Scripts/python.exe -X utf8 build/keyboard87.py keyboard` passed simulated Tab and Space activation across the four breakdowns and retained the view and historical month after a theme change through Settings. The page regression also exercises Return. The harnesses and captures remain outside version control. Physical higher DPI, hosted CI on these changes and owner acceptance remain unverified.
+
+## Desktop forms and dialogs
+
+Local Windows checks ran from the repository root with working changes over `918fa7d`.
+
+| PowerShell command | Result |
+| --- | --- |
+| `.venv/Scripts/python.exe -m pytest -q -ra --tb=short tests/test_intake_ui.py` | 31 passed before adding the dialog choice test |
+| `$env:BOOKLEDGER_PAGE_TEST_CHILD='1'; .venv/Scripts/python.exe -m pytest -q --tb=short tests/test_main_pages.py` | 1 passed in direct child mode |
+| `.venv/Scripts/python.exe -m pytest -q -ra --tb=short --junitxml=build/focused88.xml tests/test_intake_ui.py tests/test_main_pages.py tests/test_app_callbacks.py tests/test_catalog.py tests/test_metadata.py tests/test_mobile_incoming.py tests/test_currency.py tests/test_description_shortener.py tests/test_settings_management.py tests/test_status_colors.py` | 335 passed, 2 skipped, 0 failed |
+| `.venv/Scripts/python.exe -m pytest -q -ra --tb=short --junitxml=build/desktop88.xml` | 717 passed, 19 skipped, 0 failed |
+| `.venv/Scripts/python.exe -m pytest -q -rs tests/test_intake_ui.py::test_edit_form_uses_the_same_two_column_layout` | 1 passed, 0 skipped, 0 failed |
+| `.venv/Scripts/python.exe -m pytest -q -rs 'tests/test_app_callbacks.py::test_sidebar_footer_fits_with_all_navigation_buttons_at_minimum_window_size[1000x650+0+0-1.3333333333333333-clam]'` | 1 passed, 0 skipped, 0 failed |
+| `.venv/Scripts/python.exe -m pytest -q -rs 'tests/test_app_callbacks.py::test_sidebar_footer_fits_with_all_navigation_buttons_at_minimum_window_size[1000x650+0+0-1.3333333333333333-flatly]'` | 1 passed, 0 skipped, 0 failed |
+| `.venv/Scripts/python.exe -m pytest -q -rs 'tests/test_app_callbacks.py::test_sidebar_footer_fits_with_all_navigation_buttons_at_minimum_window_size[1000x650+0+0-1.3333333333333333-bootstrap-light]'` | 1 passed, 0 skipped, 0 failed |
+| `.venv/Scripts/python.exe -m compileall -q src tests`, `.venv/Scripts/python.exe -m pip check`, `build/phase1-tools/actionlint.exe .github/workflows/ci.yml` and `git diff --check` | Passed |
+
+The focused suite skipped the Edit Book layout and Clam sidebar tests during Tcl/Tk startup. The full suite skipped the Flatly and Light sidebar tests at initialization and 17 provider diagnostics because the fixture checks the Tcl library for `ttk/sizegrip.tcl`. The four distinct startup skips passed in separate processes. The provider diagnostics remain unverified.
+
+The tests cover manual and ISBN intake, preservation of manual metadata, mobile callbacks, cancellation, complete portrait and landscape previews and the locked Sold price. The dialog tests exercise duplicate selection, separate records, original and shortened descriptions, cancellation and sale reversal without committing a sale. The application test posts real dropdowns, dismisses them with Escape, checks focus scrolling and verifies that the read-only text includes the price, physical-copy identifiers, synopsis and sale history. The currency dialog uses identical currencies to exercise feedback without requesting a rate.
+
+### Windows visual review of forms
+
+The local harness ran as `.venv/Scripts/python.exe -X utf8 build/review88.py before` and `.venv/Scripts/python.exe -X utf8 build/review88.py after` with a disposable library, simulated provider responses and a synthetic Sold copy. The gallery check (`.venv/Scripts/python.exe -X utf8 build/gallery88.py`) compared 44 screenshot pairs and checked the ZIP. Clam, Flatly, Light and Dark each include Add, Edit, minimum-size validation and locked-price states, two Details records, duplicate selection, description comparison, sale reversal, currency conversion and API help. Native captures used 96 DPI. The form kept its 960 by 700 minimum and the preview retained the entire photograph.
+
+`.venv/Scripts/python.exe -X utf8 build/dpi88.py dpi` exercised the 960 by 700 Add form in Dark at Tk scaling factors of 1.33, 1.67 and 2.0. The harness reported no child outside the form width. Changing Tk scaling after startup can reuse cached fonts and does not verify physical Windows high DPI. The harnesses and review images remain outside version control. Live providers, hardware capture, physical higher DPI, hosted CI on this diff and owner acceptance remain unverified.

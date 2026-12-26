@@ -538,7 +538,10 @@ def test_copy_details_show_title_and_populated_subtitle_as_separate_fields(monke
         def configure(self, **_options):
             pass
 
-        def insert(self, _where, value):
+        def tag_configure(self, _tag, **_options):
+            pass
+
+        def insert(self, _where, value, *_tags):
             self.contents += value
 
         def yview(self, *_args):
@@ -556,6 +559,7 @@ def test_copy_details_show_title_and_populated_subtitle_as_separate_fields(monke
             text_widgets.append(self)
 
     monkeypatch.setattr(app_module.tk, "Toplevel", Widget)
+    monkeypatch.setattr(app_module, "text_colors", lambda _dialog: {})
     monkeypatch.setattr(app_module.tk, "Text", TextWidget)
     monkeypatch.setattr(app_module.ttk, "Frame", Widget)
     monkeypatch.setattr(app_module.ttk, "Label", Widget)
@@ -566,6 +570,7 @@ def test_copy_details_show_title_and_populated_subtitle_as_separate_fields(monke
         "copy_id": 7, "copy_number": 1, "display_price_minor": 100,
     }
     subject = SimpleNamespace(
+        _page_bg="white", _accent="teal", theme_style=SimpleNamespace(theme_use=lambda: "clam"),
         catalog=SimpleNamespace(get_copy_details=lambda _copy_id: row),
         money=lambda value: str(value),
         _physical_copy_label=lambda _row: "Copy 1",
@@ -1980,6 +1985,7 @@ def test_configure_style_uses_the_matching_ttk_configure_call(
     assert any(style_name == "Banner.TButton" for _source, style_name, _options in calls)
     assert {source for source, _name, _options in maps} == {"native" if native_theme else "ttkbootstrap"}
     assert {name for _source, name, _options in maps} == {
+        "Dialog.TEntry", "Danger.Filter.Library.TButton",
         "Sidebar.TButton", "SidebarActive.TButton", "Banner.TButton", "Inventory.Treeview",
         "Inventory.Treeview.Heading", "Library.TCombobox", "Search.TEntry",
         "LibraryPrimary.TButton", "Library.TButton", "Dashboard.TButton", "About.Dashboard.TButton", "Settings.TNotebook.Tab",

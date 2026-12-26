@@ -48,6 +48,7 @@ from bookledger.services.lifecycle import CopyLifecycleService
 from bookledger.services.activity_log import log_activity
 from bookledger.services.verification import VerificationService
 from bookledger.ui.forms import BookForm
+from bookledger.ui.dialogs import text_colors, theme_popup
 from bookledger.ui.scrolling import MouseWheelRouter
 from bookledger.services.posters import PosterService
 from bookledger.services.currency import CurrencyService, ExchangeRateService, SUPPORTED_CURRENCIES, format_money
@@ -257,20 +258,6 @@ try:
 except ImportError:
     _WindowBase = tk.Tk
     _HAS_TTKBOOTSTRAP = False
-
-
-def _theme_filter_popup(combo):
-    # The native popdown is a Tk Listbox, separate from the ttk field.
-    def apply_colors():
-        style = ttk.Style(combo)
-        popup = combo.tk.call("ttk::combobox::PopdownWindow", combo)
-        combo.tk.call(f"{popup}.f.l", "configure",
-                      "-background", style.lookup("Card.TFrame", "background"),
-                      "-foreground", style.lookup("Intake.TLabel", "foreground"),
-                      "-selectbackground", style.lookup("LibraryPrimary.TButton", "background"),
-                      "-selectforeground", "white")
-
-    combo.configure(postcommand=apply_colors)
 
 
 def _size_main_window(window):
@@ -531,8 +518,16 @@ class BookLedgerApp(_WindowBase):
         configure("Report.Filter.Library.TButton", font=("Segoe UI", 10, "bold"))
         configure("Compact.Filter.Library.TButton", padding=(6, 5), font=("Segoe UI", 9))
         configure("Primary.TButton", padding=(12, 8), font=("Segoe UI", 10, "bold"))
-        configure("Invalid.TEntry", fieldbackground="#fff0f0")
-        configure("Invalid.TCombobox", fieldbackground="#fff0f0")
+        error = status_color_for_theme(ERROR_COLOR, style.theme_use())
+        configure("Dialog.TLabel", foreground=teal, background=surface, font=("Segoe UI", 12, "bold"))
+        configure("Error.TLabel", foreground=error, background=surface, font=("Segoe UI", 9))
+        configure("Dialog.TCheckbutton", foreground=foreground, background=surface, font=("Segoe UI", 9))
+        configure("Dialog.TEntry", padding=(6, 4), foreground=foreground, fieldbackground=surface,
+                  bordercolor=border, lightcolor=border, darkcolor=border)
+        map_style("Dialog.TEntry", foreground=[("disabled", self._muted), ("readonly", foreground)],
+                  fieldbackground=[("disabled", background), ("readonly", background)],
+                  bordercolor=[("invalid", error), ("focus", accent)])
+        map_style("Danger.Filter.Library.TButton", foreground=[("disabled", self._muted), ("!disabled", error)])
         if getattr(self, "mobile_connection_status_label", None) is not None:
             self._update_mobile_connection_indicator()
 
@@ -1109,7 +1104,7 @@ class BookLedgerApp(_WindowBase):
             ttk.Label(filters, text=label, style="Detail.TLabel").grid(row=0, column=column, sticky="w")
             combo = ttk.Combobox(filters, textvariable=variable, values=values, state="readonly",
                                  width=1, style="Library.TCombobox")
-            _theme_filter_popup(combo)
+            theme_popup(combo)
             combo.grid(row=1, column=column, sticky="ew", padx=(0, 8))
             combo.bind("<<ComboboxSelected>>", lambda _event: self._populate_catalog())
         ttk.Button(filters, text="Clear", style="Filter.Library.TButton", command=self._clear_filters).grid(row=1, column=4)
@@ -1132,7 +1127,7 @@ class BookLedgerApp(_WindowBase):
             ttk.Label(filters, text="Sort by", style="Detail.TLabel").grid(row=0, column=5, sticky="w", padx=(12, 0))
             self.catalog_sort = tk.StringVar(value=getattr(self, "_catalog_sort_value", "Title"))
             sort_box = ttk.Combobox(filters, style="Library.TCombobox", textvariable=self.catalog_sort, values=("Title", "Copy ID", "Price"), state="readonly", width=1)
-            _theme_filter_popup(sort_box)
+            theme_popup(sort_box)
             sort_box.grid(row=1, column=5, sticky="ew", padx=(12, 4))
             sort_box.bind("<<ComboboxSelected>>", self._catalog_sort_changed)
             descending = getattr(self, "_catalog_sort_descending", False)
@@ -1645,20 +1640,23 @@ class BookLedgerApp(_WindowBase):
         dialog.transient(self)
         dialog.resizable(False, False)
         result = {"reason": None}
-        frame = ttk.Frame(dialog, padding=18)
-        frame.pack(fill="both", expand=True)
+        dialog.configure(background=self._page_bg)
+        frame = ttk.Frame(dialog, style="LibraryPanel.TFrame", padding=16)
+        frame.pack(fill="both", expand=True, padx=10, pady=10)
+        ttk.Label(frame, text="Void Sale", style="Dialog.TLabel").pack(anchor="w", pady=(0, 8))
         ttk.Label(
-            frame,
+            frame, style="Intake.TLabel",
             text=(f"Changing {row['copy_code']} ({row['title']}) from Sold to {target_status} will void this sale, "
                   "exclude it from revenue calculations, and retain it in Sale History."),
             wraplength=440,
             justify="left",
         ).pack(anchor="w", pady=(0, 12))
-        ttk.Label(frame, text="Reason for Voiding Sale").pack(anchor="w")
+        ttk.Label(frame, text="Reason for Voiding Sale", style="Card.TLabel").pack(anchor="w")
         reason = tk.StringVar(value="")
-        choices = ttk.Combobox(frame, textvariable=reason, values=SALE_VOID_REASONS, state="readonly", width=38)
+        choices = ttk.Combobox(frame, style="Library.TCombobox", textvariable=reason, values=SALE_VOID_REASONS, state="readonly", width=38)
+        theme_popup(choices)
         choices.pack(fill="x", pady=(4, 16))
-        buttons = ttk.Frame(frame)
+        buttons = ttk.Frame(frame, style="Card.TFrame")
         buttons.pack(fill="x")
         def cancel():
             result["reason"] = None
@@ -1668,10 +1666,10 @@ class BookLedgerApp(_WindowBase):
             if selected in SALE_VOID_REASONS:
                 result["reason"] = selected
                 dialog.destroy()
-        confirm_button = ttk.Button(buttons, text="Confirm", command=confirm)
+        confirm_button = ttk.Button(buttons, text="Confirm", style="Danger.Filter.Library.TButton", command=confirm)
         confirm_button.configure(state="disabled")
         choices.bind("<<ComboboxSelected>>", lambda _event: confirm_button.configure(state="normal" if reason.get() in SALE_VOID_REASONS else "disabled"))
-        ttk.Button(buttons, text="Cancel", command=cancel).pack(side="right")
+        ttk.Button(buttons, text="Cancel", style="Filter.Library.TButton", command=cancel).pack(side="right")
         confirm_button.pack(side="right", padx=(0, 8))
         dialog.protocol("WM_DELETE_WINDOW", cancel)
         dialog.grab_set()
@@ -2178,12 +2176,12 @@ class BookLedgerApp(_WindowBase):
         dialog.title(f"{provider} API Help")
         dialog.transient(self)
         dialog.resizable(False, False)
-        body = ttk.Frame(dialog, padding=(16, 14, 16, 12))
+        body = ttk.Frame(dialog, style="Card.TFrame", padding=(16, 14, 16, 12))
         body.pack(fill="both", expand=True)
-        icon = ttk.Label(body, text="ℹ", foreground="#168bd2", font=("Segoe UI", 28, "bold"), width=2, anchor="center")
+        icon = ttk.Label(body, text="ℹ", style="Card.TLabel", foreground=self._accent, font=("Segoe UI", 28, "bold"), width=2, anchor="center")
         icon.grid(row=0, column=0, rowspan=2, sticky="n", padx=(0, 10))
-        ttk.Label(body, text=message, wraplength=340, justify="left").grid(row=0, column=1, sticky="w")
-        link = ttk.Label(body, text=url, foreground="#0563c1", cursor="hand2", takefocus=True, font=("Segoe UI", 9, "underline"))
+        ttk.Label(body, text=message, style="Intake.TLabel", wraplength=340, justify="left").grid(row=0, column=1, sticky="w")
+        link = ttk.Label(body, text=url, style="Card.TLabel", foreground=self._accent, cursor="hand2", takefocus=True, font=("Segoe UI", 9, "underline"))
         link.grid(row=1, column=1, sticky="w", pady=(9, 0))
 
         def open_documentation(_event=None):
@@ -2196,10 +2194,10 @@ class BookLedgerApp(_WindowBase):
 
         link.bind("<Button-1>", open_documentation)
         link.bind("<Return>", open_documentation)
-        footer = ttk.Frame(dialog, padding=(12, 8))
+        footer = ttk.Frame(dialog, style="Workspace.TFrame", padding=(12, 8))
         footer.pack(fill="x", side="bottom")
         ttk.Separator(dialog, orient="horizontal").pack(fill="x", side="bottom")
-        close_button = ttk.Button(footer, text="OK", command=dialog.destroy)
+        close_button = ttk.Button(footer, text="OK", style="LibraryPrimary.TButton", command=dialog.destroy)
         close_button.pack(side="right", ipadx=14)
         dialog.bind("<Return>", lambda _event: dialog.destroy())
         dialog.bind("<Escape>", lambda _event: dialog.destroy())
@@ -2355,14 +2353,21 @@ class BookLedgerApp(_WindowBase):
         dialog.title("Convert Currency")
         dialog.transient(self)
         dialog.grab_set()
-        ttk.Label(dialog, text="Convert all retained monetary records.", padding=(12, 12, 12, 4)).grid(row=0, column=0, columnspan=2, sticky="w")
+        dialog.configure(background=self._page_bg)
+        frame = ttk.Frame(dialog, style="LibraryPanel.TFrame", padding=6)
+        frame.pack(fill="both", expand=True, padx=10, pady=10)
+        ttk.Label(frame, style="Dialog.TLabel", text="Convert all retained monetary records.", padding=(12, 12, 12, 4)).grid(row=0, column=0, columnspan=2, sticky="w")
         from_var = tk.StringVar(value=_currency_option(self.currency))
         to_var = tk.StringVar(value=_currency_option(self.currency))
         for row, label, variable in ((1, "From:", from_var), (2, "To:", to_var)):
-            ttk.Label(dialog, text=label).grid(row=row, column=0, sticky="w", padx=12, pady=4)
-            ttk.Combobox(dialog, values=tuple(_currency_option(code) for code in SUPPORTED_CURRENCIES), state="readonly", textvariable=variable, width=16).grid(row=row, column=1, sticky="ew", padx=(4, 12), pady=4)
+            ttk.Label(frame, style="Intake.TLabel", text=label).grid(row=row, column=0, sticky="w", padx=12, pady=4)
+            combo = ttk.Combobox(frame, style="Library.TCombobox", state="readonly", textvariable=variable,
+                                 values=tuple(_currency_option(code) for code in SUPPORTED_CURRENCIES), width=16)
+            theme_popup(combo)
+            combo.grid(row=row, column=1, sticky="ew", padx=(4, 12), pady=4)
         status = tk.StringVar(value="")
-        ttk.Label(dialog, textvariable=status, wraplength=420, justify="left").grid(row=3, column=0, columnspan=2, sticky="ew", padx=12, pady=8)
+        ttk.Label(frame, style="Detail.TLabel", textvariable=status, wraplength=360, justify="left").grid(
+            row=3, column=0, columnspan=2, sticky="ew", padx=12, pady=8)
 
         def preview():
             source, destination = _currency_code(from_var.get()), _currency_code(to_var.get())
@@ -2377,9 +2382,9 @@ class BookLedgerApp(_WindowBase):
                 return
             self._preview_and_convert(source, destination, parent=dialog, close_dialog=dialog)
 
-        ttk.Button(dialog, text="Preview and Convert…", command=preview).grid(row=4, column=0, sticky="ew", padx=12, pady=(4, 12))
-        ttk.Button(dialog, text="Cancel", command=dialog.destroy).grid(row=4, column=1, sticky="ew", padx=12, pady=(4, 12))
-        dialog.columnconfigure(1, weight=1)
+        ttk.Button(frame, style="Intake.LibraryPrimary.TButton", text="Preview and Convert…", command=preview).grid(row=4, column=0, sticky="ew", padx=12, pady=(4, 12))
+        ttk.Button(frame, style="Filter.Library.TButton", text="Cancel", command=dialog.destroy).grid(row=4, column=1, sticky="ew", padx=12, pady=(4, 12))
+        frame.columnconfigure(1, weight=1)
 
     def _preview_and_convert(self, source, destination, *, parent=None, close_dialog=None):
         parent = parent or self
@@ -3199,9 +3204,10 @@ class BookLedgerApp(_WindowBase):
         dialog.title(f"View Details · {row['copy_code']}")
         dialog.transient(self)
         dialog.geometry("620x650")
-        frame = ttk.Frame(dialog, padding=20)
-        frame.pack(fill="both", expand=True)
-        ttk.Label(frame, text="View Details", font=("Segoe UI", 16, "bold")).pack(anchor="w", pady=(0, 12))
+        dialog.configure(background=self._page_bg)
+        frame = ttk.Frame(dialog, style="LibraryPanel.TFrame", padding=14)
+        frame.pack(fill="both", expand=True, padx=12, pady=12)
+        ttk.Label(frame, text="View Details", style="Dialog.TLabel").pack(anchor="w", pady=(0, 10))
         fields = [
             ("Title", row.get("title")),
         ]
@@ -3211,32 +3217,62 @@ class BookLedgerApp(_WindowBase):
             ("Author", row.get("author")), ("ISBN", row.get("isbn")),
             ("Genre", row.get("genre")), ("Publisher", row.get("publisher")),
             ("Publication Year", row.get("publication_year")), ("Edition", row.get("edition")),
-            ("Page Count", row.get("page_count")), ("Book Details", row.get("book_details")),
+            ("Page Count", row.get("page_count")), ("Metadata", row.get("metadata_source")),
             ("SRP (reference)", self.money(row["srp_minor"]) if row.get("srp_minor") is not None else None),
             ("Physical Copy", self._physical_copy_label(row)),
             ("Internal Copy ID", row.get("copy_id")), ("Copy Code", row.get("copy_code")), ("Format", row.get("format")),
             ("Condition", row.get("condition")), ("Location", row.get("location")),
             ("Status", row.get("status")),
             ("Price", self.money(row["display_price_minor"])),
-            ("Metadata", row.get("metadata_source")),
+            ("Book Details", row.get("book_details")),
         ))
-        text_frame = ttk.Frame(frame)
+        content = ttk.Frame(frame, style="Card.TFrame")
+        footer = ttk.Frame(frame, style="Card.TFrame")
+        footer.pack(side="bottom", fill="x", pady=(10, 0))
+        content.pack(fill="both", expand=True)
+        cover = ttk.Frame(content, style="Card.TFrame")
+        cover.pack(side="left", anchor="n", padx=(0, 14))
+        if row.get("photo_path"):
+            try:
+                with Image.open(self.paths.data / row["photo_path"]) as source:
+                    source.thumbnail((156, 234), Image.Resampling.LANCZOS)
+                    dialog.cover = ImageTk.PhotoImage(source, master=dialog)
+                ttk.Label(cover, image=dialog.cover, style="Card.TLabel").pack()
+            except (OSError, tk.TclError):
+                ttk.Label(cover, text="Photo unavailable", style="Detail.TLabel").pack()
+        ttk.Label(cover, text=row["copy_code"], style="Card.TLabel").pack(pady=(10, 2))
+        status = row.get("status", "")
+        color = status_color_for_theme(INVENTORY_STATUS_COLORS.get(status, NEUTRAL_COLOR), self.theme_style.theme_use())
+        ttk.Label(cover, text=status, style="Card.TLabel", foreground=color).pack()
+        ttk.Label(cover, text=self.money(row["display_price_minor"]), style="Dialog.TLabel",
+                  wraplength=156).pack(pady=6)
+        text_frame = ttk.Frame(content, style="Card.TFrame")
         text_frame.pack(fill="both", expand=True)
-        text = tk.Text(text_frame, wrap="word", height=24, relief="flat", background=dialog.cget("background"))
+        text = tk.Text(text_frame, wrap="word", padx=10, pady=8, **text_colors(dialog))
+        text.tag_configure("heading", font=("Segoe UI", 12, "bold"), foreground=self._accent, spacing1=6)
+        text.tag_configure("title", font=("Segoe UI", 14, "bold"), spacing3=2)
+        text.tag_configure("key", font=("Segoe UI", 10, "bold"))
         scrollbar = ttk.Scrollbar(text_frame, orient="vertical", command=text.yview)
         text.configure(yscrollcommand=scrollbar.set)
-        text.pack(side="left", fill="both", expand=True)
         scrollbar.pack(side="right", fill="y")
+        text.pack(side="left", fill="both", expand=True)
         wheel_router = getattr(self, "_mousewheel_router", None)
         if wheel_router is not None:
             wheel_router.register(text, text_frame)
         for label, value in fields:
-            if value not in (None, ""):
-                text.insert("end", f"{label}: {value}\n\n")
-        text.insert("end", "Sale History / Void Log\n\n")
+            if value in (None, ""):
+                continue
+            if label == "Physical Copy":
+                text.insert("end", "Copy information\n\n", "heading")
+            if label == "Book Details":
+                text.insert("end", "Book Details\n\n", "heading")
+            else:
+                text.insert("end", f"{label}: ", "key")
+            text.insert("end", f"{value}\n\n", "title" if label == "Title" else "")
+        text.insert("end", "Sale History / Void Log\n\n", "heading")
         text.insert("end", self._sale_history_text(row.get("sale_history", ())))
         text.configure(state="disabled")
-        ttk.Button(frame, text="Close", command=dialog.destroy).pack(anchor="e", pady=(12, 0))
+        ttk.Button(footer, text="Close", style="Intake.LibraryPrimary.TButton", command=dialog.destroy).pack(side="right")
 
     def _after_save(self, message):
         self.status_var.set(message)

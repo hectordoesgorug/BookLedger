@@ -12,6 +12,8 @@ Phase 3A extends the rounded native controls to Acquisitions, Sale History, Repo
 
 Reports keeps Inventory Summary and Inventory Valuation above one expandable chart. A vertical ribbon switches between Monthly Revenue and physical-copy counts by genre, format, condition or location. The selected view and month survive sidebar and theme changes. Long category lists use the page scrollbar.
 
+Add Book and Edit Book use themed panels for bibliographic and physical-copy fields, the full photo preview and provider feedback. Keyboard focus scrolls the active field or action into view. View Details keeps the cover, copy code, status and price beside the selectable record and sale history. Duplicate selection, description comparison, sale reversal, currency conversion and API help use the same palette. File pickers, system prompts and the purge confirmation retain their native controls.
+
 The main window starts with the sidebar expanded and targets a 1280 by 850 client area within the Windows work area. The chevron beside the page title toggles the sidebar for the current session. The compact view retains the app icon, navigation tooltips and connection indicator. Dashboard counters and acquisition labels use larger type. Dashboard and Catalog share rounded genre badges. The Catalog and Inventory filter panels have rounded borders and their native dropdown lists follow the active theme.
 
 Mobile App Setup reserves space for pairing feedback and pairs each of the five Android setup steps with a themed outline icon. About uses teal headings and includes four shortcuts into the ten-page guide. Settings opens page 5. The license and third-party notices open on GitHub in the default browser. Update expands release notes above the action buttons.

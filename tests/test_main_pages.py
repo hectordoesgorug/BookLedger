@@ -179,6 +179,7 @@ def test_main_pages_at_constrained_size(tmp_path, monkeypatch, resize_window):
             assert page.notes.winfo_height() > original_height
             assert actions.winfo_rooty() >= page.notes.winfo_rooty() + page.notes.winfo_height()
             assert actions.winfo_rooty() + actions.winfo_height() <= page.winfo_rooty() + page.winfo_height()
+            _check_dialogs(app, monkeypatch, theme)
             assert not errors
     finally:
         app._close_application()
@@ -344,6 +345,10 @@ def _check_filter_popups(app):
     assert app.theme_style.layout("Toolbar.TFrame")[0][0].startswith("BookLedger.")
     combos = [w for w in toolbar.winfo_children() if isinstance(w, ttk.Combobox)]
     assert len(combos) == (5 if app.current_page == "Catalog" else 4)
+    _check_popups(app, combos)
+
+
+def _check_popups(app, combos):
     for combo in combos:
         previous = combo.get()
         app.tk.call("ttk::combobox::Post", combo)
@@ -393,3 +398,81 @@ def _check_pairing_geometry(app, mobile, service):
         assert str(mobile.credential_label.cget("anchor")) == "center"
         assert mobile.credential_label.winfo_height() >= mobile.credential_label.winfo_reqheight()
     assert len(heights) == 1
+
+def _check_dialogs(app, monkeypatch, theme):
+    def descendants(parent):
+        for child in parent.winfo_children():
+            yield child
+            yield from descendants(child)
+
+    def latest():
+        app.update()
+        return [w for w in app.winfo_children() if isinstance(w, tk.Toplevel)][-1]
+
+    def button(dialog, name):
+        return next(w for w in descendants(dialog) if isinstance(w, ttk.Button) and w.cget("text") == name)
+
+    app.open_add_form()
+    form = latest()
+    form.geometry("960x700+0+0")
+    form._populate_validation({"title": "Title is required.", "format": "Format is required."})
+    form._set_provider_status("Open Library", "Lookup failed")
+    app.update()
+    assert app.grab_current() == form
+    assert form._widgets["format"].instate(["invalid", "readonly"])
+    assert form._widgets["book_details"].cget("background") == app._surface
+    assert form.photo_preview.cget("background") == app._preview
+    error = status_color_for_theme(ERROR_COLOR, theme)
+    assert str(form.provider_status_labels["Open Library"].cget("foreground")) == error
+    assert app.theme_style.lookup("Error.TLabel", "foreground") == error
+    form._populate_validation({})
+    assert form._widgets["format"].instate(["!invalid", "readonly"])
+    _check_popups(app, [form._widgets["genre"]])
+    form.cancel_button.focus_force()
+    app.update()
+    canvas = form.body.master
+    assert form.cancel_button.winfo_rooty() + form.cancel_button.winfo_height() <= canvas.winfo_rooty() + canvas.winfo_height()
+    form.cancel_button.invoke()
+    assert not form.winfo_exists()
+
+    row = dict(copy_code="BL-000042", copy_id=42, copy_number=2, title="The Sea " * 12,
+               author="A. Writer", status="Sold", display_price_minor=12345, book_details="A story. " * 300)
+    with monkeypatch.context() as patch:
+        patch.setattr(app.catalog, "get_copy_details", lambda key: row if key == 42 else None)
+        app.open_copy_details(42)
+        details = latest()
+        text = next(w for w in descendants(details) if isinstance(w, tk.Text))
+        assert text.cget("state") == "disabled" and text.cget("background") == app._surface
+        contents = text.get("1.0", "end-1c")
+        for value in (row["title"], row["author"], row["copy_code"], "Status: Sold", "Internal Copy ID: 42",
+                      app.money(12345), row["book_details"], "Sale History / Void Log"):
+            assert value in contents
+        assert any(isinstance(w, ttk.Scrollbar) and w.winfo_ismapped() for w in descendants(details))
+        button(details, "Close").invoke()
+
+        def respond(dialog):
+            app.update()
+            assert app.grab_current() == dialog
+            confirm = button(dialog, "Confirm")
+            assert confirm.instate(["disabled"])
+            if theme == "clam":
+                button(dialog, "Cancel").invoke()
+                return
+            reason = next(w for w in descendants(dialog) if isinstance(w, ttk.Combobox))
+            reason.set("Returned Order")
+            reason.event_generate("<<ComboboxSelected>>")
+            assert confirm.instate(["!disabled"])
+            confirm.invoke()
+
+        patch.setattr(app, "wait_window", respond)
+        assert app._ask_sale_void_reason(row, "Available") == (None if theme == "clam" else "Returned Order")
+
+    app._open_currency_conversion()
+    dialog = latest()
+    assert app.grab_current() == dialog
+    _check_popups(app, [w for w in descendants(dialog) if isinstance(w, ttk.Combobox)])
+    button(dialog, "Preview and Convert…").invoke()
+    app.update()
+    assert any(isinstance(w, ttk.Label) and "identical" in w.cget("text") for w in descendants(dialog))
+    button(dialog, "Cancel").invoke()
+    assert not dialog.winfo_exists()

@@ -15,7 +15,8 @@ from bookledger.provider_registry import PROVIDERS_BY_NAME
 from bookledger.services.metadata import MetadataLookupService, MetadataResult
 from bookledger.services.description_shortener import shorten_description
 from bookledger.resources import apply_application_icon
-from bookledger.ui.status_colors import status_message_color
+from bookledger.ui.dialogs import text_colors, theme_popup, wrap_to_width
+from bookledger.ui.status_colors import status_color_for_theme, status_message_color
 
 NO_DATA = "No Data"
 OPTIONAL_METADATA_FIELDS = frozenset({"publisher", "publication_year", "edition", "page_count", "srp", "book_details"})
@@ -101,7 +102,7 @@ class BookForm(tk.Toplevel):
             if incoming_capture_id:
                 ttk.Button(
                     self.actions_panel,
-                    text="Discard Incoming Capture",
+                    text="Discard Incoming Capture", style="Danger.Filter.Library.TButton",
                     command=self._discard_incoming,
                 ).grid(row=1, column=0, columnspan=4, sticky="ew", pady=(8, 0))
         self._update_description_controls()
@@ -114,26 +115,28 @@ class BookForm(tk.Toplevel):
         self._ui_poll_id = self.after(40, self._poll_ui_queue)
 
     def _build(self):
-        outer = ttk.Frame(self, padding=14)
+        outer = ttk.Frame(self, padding=14, style="Workspace.TFrame")
         outer.grid(row=0, column=0, sticky="nsew")
         self.columnconfigure(0, weight=1)
         self.rowconfigure(0, weight=1)
         outer.columnconfigure(0, weight=1)
         outer.rowconfigure(0, weight=1)
 
-        content = ttk.Frame(outer)
+        content = ttk.Frame(outer, style="Workspace.TFrame")
         content.grid(row=0, column=0, sticky="nsew")
         content.columnconfigure(0, weight=3, minsize=500)
         content.columnconfigure(1, weight=2, minsize=300)
         content.rowconfigure(0, weight=1)
 
-        form_side = ttk.Frame(content)
+        form_side = ttk.Frame(content, style="Workspace.TFrame")
         form_side.grid(row=0, column=0, sticky="nsew", padx=(0, 16))
         form_side.columnconfigure(0, weight=1)
         form_side.rowconfigure(0, weight=1)
-        canvas = tk.Canvas(form_side, highlightthickness=0)
+        style = ttk.Style(self)
+        canvas = tk.Canvas(form_side, highlightthickness=0,
+                           background=style.lookup("Workspace.TFrame", "background") or self.cget("background"))
         scrollbar = ttk.Scrollbar(form_side, orient="vertical", command=canvas.yview)
-        body = ttk.Frame(canvas)
+        body = ttk.Frame(canvas, style="LibraryPanel.TFrame", padding=12)
         body.bind("<Configure>", lambda _e: canvas.configure(scrollregion=canvas.bbox("all")))
         self._form_canvas_window = canvas.create_window((0, 0), window=body, anchor="nw")
         canvas.configure(yscrollcommand=scrollbar.set)
@@ -143,26 +146,39 @@ class BookForm(tk.Toplevel):
         scrollbar.grid(row=0, column=1, sticky="ns")
         canvas.bind("<Configure>", lambda event: canvas.itemconfigure(self._form_canvas_window, width=event.width))
         self.body = body
+
+        def reveal(event):
+            widget = event.widget
+            if not str(widget).startswith(f"{body}."):
+                return
+            top = widget.winfo_rooty() - body.winfo_rooty()
+            bottom = top + widget.winfo_height()
+            if top < canvas.canvasy(0):
+                canvas.yview_moveto(max(0, top - 6) / body.winfo_height())
+            elif bottom > canvas.canvasy(canvas.winfo_height()):
+                canvas.yview_moveto((bottom + 6 - canvas.winfo_height()) / body.winfo_height())
+
+        self.bind("<FocusIn>", reveal, add="+")
         body.columnconfigure(0, weight=0, uniform="form-labels")
         body.columnconfigure(1, weight=1, uniform="form-inputs")
         body.columnconfigure(2, weight=0, uniform="form-labels")
         body.columnconfigure(3, weight=1, uniform="form-inputs")
 
         row = 0
-        ttk.Label(body, text="Bibliographic Details", font=("Segoe UI", 12, "bold")).grid(row=row, column=0, columnspan=4, sticky="w", pady=(0, 8))
+        ttk.Label(body, text="Bibliographic Details", style="Dialog.TLabel").grid(row=row, column=0, columnspan=4, sticky="w", pady=(0, 8))
         row += 1
         row = self._field(body, "Title", "title", row, required=True, full_width=True)
         row = self._field(body, "Subtitle (Optional)", "subtitle", row, full_width=True)
         row = self._field(body, "Author", "author", row, required=True, full_width=True)
         row = self._field(body, "ISBN (Optional)", "isbn", row, full_width=True)
-        self.isbn_controls = ttk.Frame(body)
+        self.isbn_controls = ttk.Frame(body, style="Card.TFrame")
         self.isbn_controls.grid(row=row, column=1, columnspan=3, sticky="w", pady=(0, 6))
         row += 1
-        self.lookup_button = ttk.Button(self.isbn_controls, text="Look Up ISBN", command=self._lookup_metadata)
+        self.lookup_button = ttk.Button(self.isbn_controls, text="Look Up ISBN", style="Filter.Library.TButton", command=self._lookup_metadata)
         self.lookup_button.pack(side="left")
         ttk.Checkbutton(
             self.isbn_controls,
-            text="Override ISBN Validation",
+            text="Override ISBN Validation", style="Dialog.TCheckbutton",
             variable=self.isbn_override,
         ).pack(side="left", padx=(10, 0))
         genre_values = self.service.list_genres() if hasattr(self.service, "list_genres") else APPROVED_GENRES
@@ -178,7 +194,7 @@ class BookForm(tk.Toplevel):
             row += 2
         row = self._multiline_field(body, "Book Details/Synopsis", "book_details", row)
 
-        ttk.Label(body, text="Physical Copy", font=("Segoe UI", 12, "bold")).grid(row=row, column=0, columnspan=4, sticky="w", pady=(18, 8))
+        ttk.Label(body, text="Physical Copy", style="Dialog.TLabel").grid(row=row, column=0, columnspan=4, sticky="w", pady=(8, 6))
         row += 1
         self._field(body, "Format", "format", row, column=0, required=True, values=format_values)
         self._field(body, "Location", "location", row, column=2, values=self.service.list_locations())
@@ -188,23 +204,26 @@ class BookForm(tk.Toplevel):
         row += 2
         row = self._photo_row(body, row)
 
-        self.error_summary = ttk.Label(body, text="", foreground="#b42318", wraplength=620)
+        self.error_summary = ttk.Label(body, text="", style="Error.TLabel", wraplength=620)
         self.error_summary.grid(row=row, column=0, columnspan=4, sticky="w", pady=(6, 0))
         self._build_actions(body, row + 1)
 
-        self.right_panel = ttk.Frame(content)
+        self.right_panel = ttk.Frame(content, style="Workspace.TFrame")
         self.right_panel.grid(row=0, column=1, sticky="nsew")
         self.right_panel.columnconfigure(0, weight=1)
         self.right_panel.rowconfigure(0, weight=1)
-        self.photo_panel = ttk.LabelFrame(self.right_panel, text="Photo Preview", padding=12)
+        self.photo_panel = ttk.Frame(self.right_panel, style="LibraryPanel.TFrame", padding=12)
         self.photo_panel.grid(row=0, column=0, sticky="nsew")
+        ttk.Label(self.photo_panel, text="Photo Preview", style="Dialog.TLabel").pack(anchor="w", pady=(0, 8))
         self.photo_preview = tk.Label(
             self.photo_panel,
             text="No Photo Selected",
             width=30,
             height=20,
-            relief="groove",
-            borderwidth=2,
+            relief="flat", borderwidth=0, padx=2, pady=2,
+            background=getattr(self.parent, "_preview", "#edf3f7"),
+            foreground=style.lookup("Detail.TLabel", "foreground") or "#465d73",
+            font=("Segoe UI", 10),
             compound="center",
             wraplength=200,
         )
@@ -217,7 +236,7 @@ class BookForm(tk.Toplevel):
     @staticmethod
     def _bind_status_color(variable, label):
         def update_color(*_args):
-            label.configure(foreground=status_message_color(variable.get()))
+            label.configure(foreground=status_color_for_theme(status_message_color(variable.get()), ttk.Style(label).theme_use()))
 
         variable.trace_add("write", update_color)
         update_color()
@@ -235,31 +254,25 @@ class BookForm(tk.Toplevel):
             widget_column, widget_span = column + 1, 1
             label_row = widget_row = row
             error_row, next_row = row + 1, row + 2
-        field_label = ttk.Label(field_parent, text=f"{label} *" if required else label)
+        field_label = ttk.Label(field_parent, style="Intake.TLabel", text=f"{label} *" if required else label)
         label_padx = (16, 8) if column == 2 and not full_width else (0, 8)
         field_label.grid(row=label_row, column=label_column, columnspan=label_span, sticky="w", padx=label_padx, pady=4)
         self._field_labels[key] = field_label
         if values:
-            widget = ttk.Combobox(field_parent, values=values, width=14 if not full_width else 32)
+            widget = ttk.Combobox(field_parent, values=values, style="Library.TCombobox", width=12 if not full_width else 32)
+            theme_popup(widget)
             if key != "genre":
                 widget.configure(state="readonly")
         else:
-            widget = ttk.Entry(field_parent, width=12 if not full_width else 34)
+            widget = ttk.Entry(field_parent, style="Dialog.TEntry", width=12 if not full_width else 34)
             if read_only:
                 widget.configure(state="readonly")
-        widget.grid(row=widget_row, column=widget_column, columnspan=widget_span, sticky="ew", pady=4)
+        widget.grid(row=widget_row, column=widget_column, columnspan=widget_span, sticky="ew", pady=2)
         self._widgets[key] = widget
-        error = ttk.Label(field_parent, text="", foreground="#b42318", wraplength=560 if full_width else 1)
-        error.grid(row=error_row, column=widget_column, columnspan=widget_span, sticky="ew", pady=(0, 3))
+        error = ttk.Label(field_parent, text="", style="Error.TLabel", wraplength=560 if full_width else 1)
+        error.grid(row=error_row, column=widget_column, columnspan=widget_span, sticky="ew")
         self._errors[key] = error
-        if not full_width:
-            error.bind(
-                "<Configure>",
-                lambda event, target=error: target.configure(wraplength=max(1, event.width))
-                if int(target.cget("wraplength")) != event.width
-                else None,
-                add="+",
-            )
+        wrap_to_width(error)
         widget.bind("<KeyRelease>", lambda _event, field=key: self._clear_valid_error(field), add="+")
         if key == "isbn":
             widget.bind("<KeyRelease>", lambda _event: self._isbn_changed(), add="+")
@@ -271,23 +284,26 @@ class BookForm(tk.Toplevel):
         return next_row
 
     def _multiline_field(self, parent, label, key, row):
-        field_label = ttk.Label(parent, text=label)
+        field_label = ttk.Label(parent, style="Intake.TLabel", text=label)
         field_label.grid(row=row, column=0, sticky="nw", padx=(0, 10), pady=4)
         if key == "book_details":
             self.description_status = tk.StringVar(value="")
-            controls = ttk.Frame(parent)
+            controls = ttk.Frame(parent, style="Card.TFrame")
             controls.grid(row=row, column=1, columnspan=3, sticky="e", pady=2)
-            self.shorten_button = ttk.Button(controls, text="Shorten", command=self._shorten_book_details)
+            self.shorten_button = ttk.Button(controls, text="Shorten", style="Filter.Library.TButton", command=self._shorten_book_details)
             self.shorten_button.pack(side="left")
             self.review_description_button = ttk.Button(
-                controls, text="Review saved versions", command=self._review_book_details, state="disabled"
+                controls, text="Review saved versions", style="Filter.Library.TButton", command=self._review_book_details, state="disabled"
             )
             self.review_description_button.pack(side="left", padx=(6, 0))
-        widget = tk.Text(parent, height=3, width=34, wrap="word", relief="solid", borderwidth=1)
+        colors = text_colors(parent)
+        widget = tk.Text(parent, height=4, width=24, wrap="word", padx=6, pady=4,
+                         insertbackground=colors["foreground"], **colors)
         widget.grid(row=row + 1, column=1, columnspan=3, sticky="ew", pady=4)
         self._widgets[key] = widget
-        error = ttk.Label(parent, text="", foreground="#b42318", wraplength=560)
-        error.grid(row=row + 2, column=1, columnspan=3, sticky="w", pady=(0, 3))
+        error = ttk.Label(parent, text="", style="Error.TLabel", wraplength=560)
+        error.grid(row=row + 2, column=1, columnspan=3, sticky="ew")
+        wrap_to_width(error)
         self._errors[key] = error
         self._field_labels[key] = field_label
         widget.bind("<KeyRelease>", lambda _event: self._description_changed(), add="+")
@@ -295,7 +311,7 @@ class BookForm(tk.Toplevel):
             widget.bind("<FocusIn>", lambda _event, field=key: self._clear_placeholder(field), add="+")
             widget.bind("<FocusOut>", lambda _event, field=key: self._restore_placeholder(field), add="+")
         if key == "book_details":
-            ttk.Label(parent, textvariable=self.description_status).grid(row=row + 2, column=0, sticky="nw", pady=(0, 3))
+            ttk.Label(parent, textvariable=self.description_status, style="Detail.TLabel", wraplength=120).grid(row=row + 2, column=0, sticky="nw", pady=(0, 3))
             return row + 3
         return row + 3
 
@@ -327,6 +343,7 @@ class BookForm(tk.Toplevel):
     def _description_comparison(self, original, shortened):
         dialog = tk.Toplevel(self)
         dialog.title("Compare Book Details")
+        dialog.configure(background=self.body.master.cget("background"))
         dialog.transient(self)
         dialog.geometry("1000x600")
         dialog.minsize(800, 480)
@@ -335,28 +352,28 @@ class BookForm(tk.Toplevel):
         dialog.rowconfigure(0, weight=1)
         result = {"choice": None}
         for column, (title, text) in enumerate((("Original", original), ("Shortened", shortened))):
-            panel = ttk.LabelFrame(dialog, text=title, padding=8)
+            panel = ttk.Frame(dialog, style="LibraryPanel.TFrame", padding=12)
             panel.grid(row=0, column=column, sticky="nsew", padx=(12 if column == 0 else 6, 6 if column == 0 else 12), pady=12)
             panel.columnconfigure(0, weight=1)
             panel.rowconfigure(1, weight=1)
-            ttk.Label(panel, text=f"{len(text)} characters").grid(row=0, column=0, sticky="w", pady=(0, 6))
-            preview = tk.Text(panel, wrap="word", state="normal")
+            ttk.Label(panel, text=f"{title}  ·  {len(text)} characters", style="Dialog.TLabel").grid(row=0, column=0, sticky="w", pady=(0, 6))
+            preview = tk.Text(panel, wrap="word", padx=10, pady=8, **text_colors(panel))
             scrollbar = ttk.Scrollbar(panel, orient="vertical", command=preview.yview)
             preview.configure(yscrollcommand=scrollbar.set)
             preview.grid(row=1, column=0, sticky="nsew")
             scrollbar.grid(row=1, column=1, sticky="ns")
             preview.insert("1.0", text)
             preview.configure(state="disabled")
-        buttons = ttk.Frame(dialog, padding=(12, 0, 12, 12))
+        buttons = ttk.Frame(dialog, style="Workspace.TFrame", padding=(12, 0, 12, 12))
         buttons.grid(row=1, column=0, columnspan=2, sticky="ew")
 
         def choose(value):
             result["choice"] = value
             dialog.destroy()
 
-        ttk.Button(buttons, text="Cancel", command=dialog.destroy).pack(side="right")
-        ttk.Button(buttons, text="Use Shortened", command=lambda: choose("shortened")).pack(side="right", padx=8)
-        ttk.Button(buttons, text="Keep Original", command=lambda: choose("original")).pack(side="right", padx=8)
+        ttk.Button(buttons, text="Cancel", style="Library.TButton", command=dialog.destroy).pack(side="right")
+        ttk.Button(buttons, text="Use Shortened", style="LibraryPrimary.TButton", command=lambda: choose("shortened")).pack(side="right", padx=8)
+        ttk.Button(buttons, text="Keep Original", style="Library.TButton", command=lambda: choose("original")).pack(side="right", padx=8)
         dialog.bind("<Escape>", lambda _event: dialog.destroy())
         dialog.wait_window()
         return result["choice"]
@@ -390,25 +407,30 @@ class BookForm(tk.Toplevel):
             self._update_description_controls()
 
     def _photo_row(self, parent, row):
-        photo_label = ttk.Label(parent, text="Copy Photo *")
+        photo_label = ttk.Label(parent, text="Copy Photo *", style="Intake.TLabel")
         photo_label.grid(row=row, column=0, sticky="w", padx=(0, 10), pady=4)
         self._field_labels["photo_path"] = photo_label
-        controls = ttk.Frame(parent)
+        controls = ttk.Frame(parent, style="Card.TFrame")
         controls.grid(row=row, column=1, columnspan=3, sticky="ew", pady=4)
-        self.photo_path_label = ttk.Label(controls, text="No Photo Selected", width=25)
+        self.photo_path_label = ttk.Label(controls, style="Detail.TLabel", text="No Photo Selected", width=12)
         self.photo_path_label.pack(side="left", fill="x", expand=True)
-        ttk.Button(controls, text="Choose Photo", command=self._choose_photo).pack(side="left", padx=(8, 0))
-        self._errors["photo_path"] = ttk.Label(parent, text="", foreground="#b42318", wraplength=560)
-        self._errors["photo_path"].grid(row=row + 1, column=1, columnspan=3, sticky="w", pady=(0, 3))
+        ttk.Button(controls, text="Choose Photo", style="Filter.Library.TButton", command=self._choose_photo).pack(side="left", padx=(8, 0))
+        self._errors["photo_path"] = ttk.Label(parent, text="", style="Error.TLabel", wraplength=560)
+        self._errors["photo_path"].grid(row=row + 1, column=1, columnspan=3, sticky="ew")
+        wrap_to_width(self._errors["photo_path"])
         return row + 2
 
     def _build_metadata_status_panel(self, parent):
-        panel = ttk.LabelFrame(parent, text="Metadata Status", padding=(10, 8))
+        panel = ttk.Frame(parent, style="LibraryPanel.TFrame", padding=12)
         self.metadata_status_panel = panel
-        panel.grid(row=1, column=0, sticky="ew", pady=(10, 8))
+        panel.grid(row=1, column=0, sticky="ew", pady=(10, 0))
         panel.columnconfigure(1, weight=1)
-        self.metadata_label = ttk.Label(panel, textvariable=self.metadata_status, foreground="#334155", wraplength=360)
-        self.metadata_label.grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 4))
+        header = ttk.Frame(panel, style="Card.TFrame")
+        header.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 6))
+        ttk.Label(header, text="Metadata Status", style="Dialog.TLabel").pack(anchor="w", pady=(0, 6))
+        self.metadata_label = ttk.Label(header, textvariable=self.metadata_status, style="Detail.TLabel", width=1, wraplength=300)
+        self.metadata_label.pack(fill="x")
+        wrap_to_width(self.metadata_label)
         self._sync_provider_statuses()
 
     def _sync_provider_statuses(self):
@@ -428,10 +450,11 @@ class BookForm(tk.Toplevel):
         for row, name in enumerate(names, start=1):
             variable = old_vars.get(name, tk.StringVar(value="Not attempted"))
             self.provider_status_vars[name] = variable
-            name_label = ttk.Label(self.metadata_status_panel, text=f"{name}:", foreground="#596579")
-            status_label = ttk.Label(self.metadata_status_panel, textvariable=variable, foreground="#596579", wraplength=360)
+            name_label = ttk.Label(self.metadata_status_panel, text=f"{name}:", style="Detail.TLabel")
+            status_label = ttk.Label(self.metadata_status_panel, textvariable=variable, style="Detail.TLabel", width=1, wraplength=220)
             name_label.grid(row=row, column=0, sticky="nw", padx=(0, 6))
-            status_label.grid(row=row, column=1, sticky="nw")
+            status_label.grid(row=row, column=1, sticky="ew", pady=1)
+            wrap_to_width(status_label)
             self._provider_status_widgets.extend((name_label, status_label))
             self.provider_status_labels[name] = status_label
 
@@ -439,18 +462,19 @@ class BookForm(tk.Toplevel):
         variable = self.provider_status_vars.get(name)
         if variable is not None:
             variable.set(status)
-            self.provider_status_labels[name].configure(foreground=status_message_color(status))
+            color = status_color_for_theme(status_message_color(status), ttk.Style(self).theme_use())
+            self.provider_status_labels[name].configure(foreground=color)
 
     def _build_actions(self, parent, row):
-        actions = ttk.Frame(parent)
+        actions = ttk.Frame(parent, style="Card.TFrame")
         self.actions_panel = actions
         actions.grid(row=row, column=0, columnspan=4, sticky="ew", pady=(8, 0))
         for column in range(4):
             actions.columnconfigure(column, weight=1, uniform="form-actions")
-        self.save_button = ttk.Button(actions, text="Save Book", command=self._save)
-        self.refresh_button = ttk.Button(actions, text="Refresh", command=self._refresh)
-        self.clear_button = ttk.Button(actions, text="Clear", command=self._clear)
-        self.cancel_button = ttk.Button(actions, text="Cancel", command=self._close)
+        self.save_button = ttk.Button(actions, text="Save Book", style="Intake.LibraryPrimary.TButton", command=self._save)
+        self.refresh_button = ttk.Button(actions, text="Refresh", style="Filter.Library.TButton", command=self._refresh)
+        self.clear_button = ttk.Button(actions, text="Clear", style="Danger.Filter.Library.TButton", command=self._clear)
+        self.cancel_button = ttk.Button(actions, text="Cancel", style="Filter.Library.TButton", command=self._close)
         for column, button in enumerate((self.save_button, self.refresh_button, self.clear_button, self.cancel_button)):
             button.grid(row=0, column=column, sticky="ew", padx=(0, 8) if column < 3 else 0)
 
@@ -500,7 +524,7 @@ class BookForm(tk.Toplevel):
         self._set("price", f"{price_minor / 100:.2f}" if price_minor is not None else "")
         if row.get("status") == "Sold":
             self._widgets["price"].configure(state="disabled")
-            self._errors["price"].configure(text="Price is locked while Sold. Change the status before editing Price.", foreground="#596579")
+            self._errors["price"].configure(text="Price is locked while Sold. Change the status before editing Price.", style="Detail.TLabel")
         if "srp" in self._widgets:
             self._set("srp", f"{row['srp_minor'] / 100:.2f}" if row.get("srp_minor") is not None else "")
         if row.get("photo_path"):
@@ -770,14 +794,10 @@ class BookForm(tk.Toplevel):
             label.configure(text=errors.get(key, ""))
             field_label = self._field_labels.get(key)
             if field_label is not None:
-                field_label.configure(foreground="#b42318" if key in errors else "")
+                field_label.configure(style="Error.TLabel" if key in errors else "Intake.TLabel")
             widget = self._widgets.get(key)
-            if widget is not None:
-                try:
-                    style = "Invalid.TCombobox" if isinstance(widget, ttk.Combobox) else "Invalid.TEntry"
-                    widget.configure(style=style if key in errors else "TCombobox" if isinstance(widget, ttk.Combobox) else "TEntry")
-                except tk.TclError:
-                    pass
+            if isinstance(widget, (ttk.Entry, ttk.Combobox)):
+                widget.state(["invalid" if key in errors else "!invalid"])
         self.error_summary.configure(text="Please correct the fields highlighted in red." if errors else "")
 
     def _clear_valid_error(self, key):
@@ -795,15 +815,24 @@ class BookForm(tk.Toplevel):
         dialog.transient(self)
         dialog.grab_set()
         dialog.geometry("560x330")
-        ttk.Label(dialog, text="Several records match this title and author.", font=("Segoe UI", 11, "bold")).pack(anchor="w", padx=14, pady=(14, 4))
-        ttk.Label(dialog, text="Choose an existing record to add another copy, or catalog this as a separate book.", wraplength=520).pack(anchor="w", padx=14, pady=(0, 10))
-        listing = tk.Listbox(dialog, height=8, exportselection=False)
-        listing.pack(fill="both", expand=True, padx=14, pady=(0, 10))
+        dialog.configure(background=self.body.master.cget("background"))
+        frame = ttk.Frame(dialog, style="LibraryPanel.TFrame", padding=14)
+        frame.pack(fill="both", expand=True, padx=10, pady=10)
+        ttk.Label(frame, text="Several records match this title and author.", style="Dialog.TLabel").pack(anchor="w")
+        ttk.Label(frame, text="Choose an existing record to add another copy, or catalog this as a separate book.",
+                  style="Intake.TLabel", wraplength=500).pack(anchor="w", pady=(4, 10))
+        listing = tk.Listbox(frame, height=8, exportselection=False, **text_colors(frame))
+        buttons = ttk.Frame(frame, style="Card.TFrame")
+        buttons.pack(side="bottom", fill="x", pady=(10, 0))
+        horizontal = ttk.Scrollbar(frame, orient="horizontal", command=listing.xview)
+        horizontal.pack(side="bottom", fill="x")
+        vertical = ttk.Scrollbar(frame, command=listing.yview)
+        vertical.pack(side="right", fill="y")
+        listing.configure(xscrollcommand=horizontal.set, yscrollcommand=vertical.set)
+        listing.pack(fill="both", expand=True)
         for row in matches:
             listing.insert("end", f"Record #{row['id']} — {row['title']} / {row['author']} (No ISBN)")
         result = {"value": None}
-        buttons = ttk.Frame(dialog, padding=(14, 0, 14, 14))
-        buttons.pack(fill="x")
 
         def use_selected():
             selection = listing.curselection()
@@ -811,9 +840,9 @@ class BookForm(tk.Toplevel):
                 result["value"] = matches[selection[0]]["id"]
                 dialog.destroy()
 
-        ttk.Button(buttons, text="Cancel", command=dialog.destroy).pack(side="right")
-        ttk.Button(buttons, text="Create Separate Record", command=lambda: (result.update(value="separate"), dialog.destroy())).pack(side="right", padx=8)
-        ttk.Button(buttons, text="Use Selected Record", command=use_selected).pack(side="right", padx=8)
+        ttk.Button(buttons, text="Cancel", style="Filter.Library.TButton", command=dialog.destroy).pack(side="right")
+        ttk.Button(buttons, text="Create Separate Record", style="Filter.Library.TButton", command=lambda: (result.update(value="separate"), dialog.destroy())).pack(side="right", padx=8)
+        ttk.Button(buttons, text="Use Selected Record", style="Intake.LibraryPrimary.TButton", command=use_selected).pack(side="right", padx=8)
         listing.selection_set(0)
         dialog.wait_window()
         return result["value"]
