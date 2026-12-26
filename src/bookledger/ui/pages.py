@@ -13,9 +13,9 @@ def section(parent, title, *, last=False):
     return content
 
 
-def metric(parent, label, value, style):
+def metric(parent, label, value, style, *, label_style="Card.TLabel"):
     card = ttk.Frame(parent, style=style, padding=(10, 4))
-    ttk.Label(card, text=label, style="Card.TLabel").pack(anchor="w")
+    ttk.Label(card, text=label, style=label_style).pack(anchor="w")
     ttk.Label(card, text=str(value), style="Metric.TLabel").pack(anchor="w")
     return card
 
@@ -43,7 +43,7 @@ def responsive_row(parent, widgets, choices, minimum=0, *, expand=True):
     arrange(parent.winfo_width())
 
 
-def scrolling_body(parent, router=None, *, fit_width=True):
+def scrolling_body(parent, router=None, *, fit_width=True, fill_height=False):
     """Keep the viewport bounded while allowing tall sections to request their full height."""
     canvas = tk.Canvas(parent, highlightthickness=0, takefocus=True,
                        background=ttk.Style(parent).lookup("Workspace.TFrame", "background"))
@@ -59,6 +59,8 @@ def scrolling_body(parent, router=None, *, fit_width=True):
     def resize(_event):
         width = canvas.winfo_width()
         needed = width if fit_width else max(width, body.winfo_reqwidth())
+        if fill_height:
+            body.rowconfigure(0, minsize=canvas.winfo_height())
         canvas.itemconfigure(window, width=needed)
         canvas.configure(scrollregion=canvas.bbox(window))
         if needed > width and not horizontal.winfo_manager():

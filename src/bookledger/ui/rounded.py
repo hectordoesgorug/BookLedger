@@ -40,7 +40,7 @@ def configure_rounded_styles(style, *, page, surface, line, border, accent):
         ttk.Style.layout(style, name, [(element, layout)])
 
     for name, radius, outside in (
-        ("Settings.TLabelframe", 10, page), ("CatalogCard.TFrame", 8, page), ("LibraryPanel.TFrame", 10, page),
+        ("Toolbar.TFrame", 10, page), ("Settings.TLabelframe", 10, page), ("CatalogCard.TFrame", 8, page), ("LibraryPanel.TFrame", 10, page),
         ("Recent.TFrame", 8, surface), ("Summary.TFrame", 10, surface),
     ):
         ttk.Style.configure(style, name, background=outside, borderwidth=0)
@@ -69,3 +69,13 @@ def configure_rounded_styles(style, *, page, surface, line, border, accent):
             ("Combobox.textarea", {"sticky": "nswe"}),
         ]}),
     ])
+
+
+def round_badge(label, surface):
+    """Keep the measured Tk text and its hit target over a rounded backing."""
+    width, height = label.winfo_reqwidth(), label.winfo_reqheight()
+    tile = Image.new("RGB", (width * 2, height * 2), surface)
+    ImageDraw.Draw(tile).rounded_rectangle((0, 0, width * 2 - 1, height * 2 - 1),
+                                           radius=min(height // 2, 12), fill=label.cget("background"))
+    label._badge = ImageTk.PhotoImage(tile.resize((width, height), Image.Resampling.LANCZOS), master=label)
+    label.configure(image=label._badge, compound="center", anchor="center", padx=0, pady=0, bd=0)

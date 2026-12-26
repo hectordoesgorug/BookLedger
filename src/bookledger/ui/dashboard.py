@@ -53,7 +53,7 @@ def build_dashboard(app):
     metrics = ttk.Frame(body, style="Workspace.TFrame")
     metrics.pack(fill="x", pady=(0, 8))
     cards = [
-        metric(metrics, label, counts.get(key, 0), "LibraryPanel.TFrame")
+        metric(metrics, label, counts.get(key, 0), "LibraryPanel.TFrame", label_style="Counter.TLabel")
         for label, key in (("Total Copies", "Total copies"), ("Distinct Titles", "Distinct Titles"),
                            ("Available", "Available"), ("Listed", "Listed"),
                            ("Not for Sale", "Not for Sale"), ("Sold", "Sold"))
@@ -86,7 +86,7 @@ def build_dashboard(app):
         ttk.Label(recent, text="Add a book to see it here.", style="Detail.TLabel").pack(pady=16)
 
     summary = section(body, "Acquisition summary", last=True)
-    additions = [metric(summary, label, value, "Summary.TFrame")
+    additions = [metric(summary, label, value, "Summary.TFrame", label_style="Counter.TLabel")
                  for label, value in (("Added this month", month), ("Added this year", year))]
     body.update_idletasks()
     responsive_row(metrics, cards, (6, 3), minimum=round(128 * dpi / 96))

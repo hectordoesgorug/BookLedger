@@ -8,9 +8,13 @@ Project records attribute the BookLedger application icon and banner to ChatGPT.
 
 OpenAI's [Terms of Use](https://openai.com/policies/terms-of-use/) say that, as between OpenAI and the user and to the extent permitted by law, the user owns Output and OpenAI assigns any right, title, and interest it may have. The terms also say outputs may not be unique. This supports use of the generated artwork subject to applicable law and rights in any inputs; it does not establish copyright eligibility, exclusivity, or a particular level of copyright protection. No OpenAI artwork attribution requirement was identified in those terms. The confirmed provenance is recorded here for traceability.
 
-## SVG Repo desktop icons
+## Desktop navigation icons
 
-The eight desktop navigation icons in `assets/` were compared with the supplied [Office Duotone Minimalist Icons collection](https://www.svgrepo.com/collection/office-duotone-minimalist-icons/). Their SVG path data matches these individual SVG Repo entries:
+The current desktop uses nine original outline SVGs in `assets/`. They replace the previous navigation artwork at the same paths. The following attribution record applies to the earlier SVG Repo assets.
+
+### Historical SVG Repo desktop icons
+
+The eight desktop navigation icons in the original audit were compared with the supplied [Office Duotone Minimalist Icons collection](https://www.svgrepo.com/collection/office-duotone-minimalist-icons/). Their SVG path data matched these individual SVG Repo entries:
 
 | BookLedger file | SVG Repo entry | Individual page |
 | --- | --- | --- |
@@ -126,7 +130,7 @@ A user-facing notice is now included at `docs/PRIVACY_NOTICE.md` and staged in t
 | Pillow 12.3.0 and enabled native codecs | Pillow MIT-CMU; AOM BSD 3-Clause Clear, Patent License 1.0, and statement; dav1d BSD-2-Clause; other enabled-library notices | Installed SBOM and compiled `_avif` API identify libavif 1.4.2, AOM 3.14.1, and dav1d 1.5.3; all identified license texts and AOM patent materials included | Pass for versioned inventory and identified license materials |
 | ttkbootstrap 2.2.3 | Package expression plus separate Bootstrap Icons MIT notice | Package license and `licenses/Bootstrap-Icons/LICENSE` | Pass for identified terms |
 | Flutter/Dart and Android graph | Per-component notices; ML Kit terms and privacy disclosure | APK `NOTICES.Z`, AndroidX license metadata, eight POM gaps resolved through artifact/upstream evidence; Android Apache and exact Flutter engine license materials staged | Pass for identified technical notices; terms/legal review remains |
-| AI artwork and eight SVG icons | Output ownership subject to law; SVG icons individually marked CC0 | Recorded artwork source, identical banner hashes, icon path match, and linked individual CC0 pages | Pass for documented artwork inventory, subject to applicable law and inputs |
+| AI artwork and eight SVG icons in the original audit | Output ownership subject to law; SVG icons individually marked CC0 | Recorded artwork source, identical banner hashes, icon path match, and linked individual CC0 pages | Pass for documented artwork inventory, subject to applicable law and inputs |
 | GitHub logo image | Trademark/brand linking rules; provenance record | Local image SHA-256 byte-matches GitHub's official asset URL; current use links to the project repository | Pass for provenance and reviewed linking use, subject to policy changes |
 | Privacy and networking | Accurate processing, purpose, recipients, retention, and contact disclosure as applicable | `docs/PRIVACY_NOTICE.md` is included in the candidate package; names the public developer handle and warns the Issues channel is public | Notice is prepared; controller identity, jurisdiction, and legal adequacy still require legal review |
 

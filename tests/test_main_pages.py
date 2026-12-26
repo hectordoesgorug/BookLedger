@@ -3,6 +3,8 @@
 import os
 import subprocess
 import sys
+import time
+from types import SimpleNamespace
 import tkinter as tk
 from tkinter import ttk
 from unittest.mock import Mock
@@ -34,12 +36,54 @@ def test_main_pages_at_constrained_size(tmp_path, monkeypatch, resize_window):
     errors = []
     app.report_callback_exception = lambda _, error, _tb: errors.append(error)
     try:
+        app.update()
+        assert app.minsize() == (1000, 650)
+        assert app.winfo_width() <= min(1280, app.maxsize()[0])
+        assert app.winfo_height() <= min(850, app.maxsize()[1])
+        maximum = app.maxsize()
+        if maximum[0] >= 1280 and maximum[1] >= 850 and app.winfo_screenheight() >= 960:
+            assert (app.winfo_width(), app.winfo_height()) == (1280, 850)
+        limit = min(1008, maximum[0]), min(681, maximum[1])
+        app.maxsize(*limit)
+        desktop._size_main_window(app)
+        app.update()
+        assert (app.winfo_width(), app.winfo_height()) == limit
+        app.maxsize(*maximum)
         resize_window(app, 1008, 681, "+0+0")
+        assert app.sidebar.winfo_width() == 210
+        expanded = app.workspace.winfo_width()
+        app.lift()
+        app.sidebar_toggle.focus_force()
+        app.update()
+        app.sidebar_toggle.event_generate("<KeyPress-Return>")
+        app.update()
+        assert app.sidebar.winfo_width() == 64, (app.focus_get(), errors)
+        assert app.workspace.winfo_width() == expanded + 146
+        assert app.mobile_connection_status_var.get() == "●"
+        assert str(app._app_icon) in str(app.application_banner_button.cget("image"))
+        for name in ("Catalog", "Inventory", "Dashboard"):
+            button = app.nav_buttons[name]
+            button.invoke()
+            app.update()
+            assert app.current_page == name
+            assert button.cget("style") == "SidebarActive.TButton"
+            assert str(button.cget("compound")) == "none" and button.cget("image")
+            assert button.bind("<Enter>") and button.winfo_ismapped()
+            assert app.sidebar.winfo_width() == 64
+        app.sidebar_toggle.invoke()
+        app.update()
+        assert app.workspace.winfo_width() == expanded
+        assert str(app.nav_buttons["Dashboard"].cget("compound")) == "left"
+        service.active_port = 43821
+        service.candidates = [SimpleNamespace(interface="Test", address="192.0.2.1")]
+        service.paired_device_name = "Test phone"
         monkeypatch.setattr(app.reports, "monthly_revenue", lambda *_: {1: 123456789, 28: 2000})
         monkeypatch.setattr(app.reports, "books_by_genre", lambda: [
             {"genre": "History and literature " * 5, "copy_count": 12},
             {"genre": "Art", "copy_count": 3},
         ])
+        exported = Mock()
+        monkeypatch.setattr(app, "export_apk", exported)
         for label, theme in desktop.THEME_OPTIONS:
             app.show_page("Settings")
             app.theme_var.set(label)
@@ -47,7 +91,12 @@ def test_main_pages_at_constrained_size(tmp_path, monkeypatch, resize_window):
             app.update()
             notebook = app.settings_notebook
             assert len(notebook.tabs()) == 6
-            activity = app._mobile_app_setup_panel.activity_text
+            mobile = app._mobile_app_setup_panel
+            _check_pairing_geometry(app, mobile, service)
+            mobile.export_button.invoke()
+            exported.assert_called_once_with()
+            exported.reset_mock()
+            activity = mobile.activity_text
             assert activity.cget("background") == app._surface
             assert app._provider_test_panel._status_theme == theme
             for i in range(6):
@@ -76,6 +125,10 @@ def test_main_pages_at_constrained_size(tmp_path, monkeypatch, resize_window):
                     assert app.currency_selector.winfo_rooty() + app.currency_selector.winfo_height() <= (
                         canvas.winfo_rooty() + canvas.winfo_height()
                     )
+            for page in ("Catalog", "Inventory"):
+                app.show_page(page)
+                app.update()
+                _check_filter_popups(app)
             app.show_page("Acquisitions")
             app.update()
             for panel in app.workspace.winfo_children():
@@ -104,6 +157,10 @@ def test_main_pages_at_constrained_size(tmp_path, monkeypatch, resize_window):
             assert app.about_text.tag_cget("body", "foreground") == app._foreground
             assert app.about_text.tag_cget("warning", "foreground") == status_color_for_theme(ERROR_COLOR, theme)
 
+            for index, (_, title, _) in enumerate(desktop.ABOUT_GUIDE_PAGES):
+                app._show_about_manual_page(index)
+                assert app.about_heading_label.cget("text") == title
+                assert app.about_text.get("1.0", "end-1c").strip()
             app.show_page("Update")
             app.update()
             page, = app.workspace.winfo_children()
@@ -114,6 +171,68 @@ def test_main_pages_at_constrained_size(tmp_path, monkeypatch, resize_window):
             for button in actions.winfo_children():
                 assert button.winfo_width() >= button.winfo_reqwidth()
                 assert button.winfo_x() + button.winfo_width() <= actions.winfo_width()
+            original_height = page.notes.winfo_height()
+            page.place(x=0, y=0, width=740, height=780)
+            app.update()
+            assert page.notes.winfo_height() > original_height
+            assert actions.winfo_rooty() >= page.notes.winfo_rooty() + page.notes.winfo_height()
+            assert actions.winfo_rooty() + actions.winfo_height() <= page.winfo_rooty() + page.winfo_height()
             assert not errors
     finally:
         app._close_application()
+
+
+def _check_filter_popups(app):
+    toolbar = next(w for w in app.workspace.winfo_children() if w.cget("style") == "Toolbar.TFrame")
+    assert app.theme_style.layout("Toolbar.TFrame")[0][0].startswith("BookLedger.")
+    combos = [w for w in toolbar.winfo_children() if isinstance(w, ttk.Combobox)]
+    assert len(combos) == (5 if app.current_page == "Catalog" else 4)
+    for combo in combos:
+        previous = combo.get()
+        app.tk.call("ttk::combobox::Post", combo)
+        try:
+            app.update()
+            popup = app.tk.call("ttk::combobox::PopdownWindow", combo)
+            box = f"{popup}.f.l"
+            assert app.tk.call("winfo", "ismapped", box)
+            for option, expected in (("background", app._surface), ("foreground", app._foreground),
+                                     ("selectbackground", "#00766e"), ("selectforeground", "white")):
+                assert str(app.tk.call(box, "cget", "-" + option)) == expected
+            app.tk.call("event", "generate", box, "<KeyPress-Escape>")
+            app.update()
+            assert not app.tk.call("winfo", "ismapped", box)
+            assert combo.get() == previous
+        finally:
+            app.tk.call("ttk::combobox::Unpost", combo)
+
+
+def _check_pairing_geometry(app, mobile, service):
+    heights = set()
+    mobile.clipboard_clear = Mock()
+    mobile.clipboard_append = Mock()
+    left, = mobile.grid_slaves(row=2, column=0)
+    right = mobile.qr_label.master
+    for state in ("active", "expired", "paired", "active", "expired"):
+        service.paired = state == "paired"
+        service.status = "paired" if service.paired else "ready"
+        service.pairing_credential = "example-" + "x" * 35 if state == "active" else None
+        service.pairing_expires_at = time.monotonic() + 120
+        mobile.after_cancel(mobile._refresh_after_id)
+        mobile._refresh_view()
+        app.update()
+        assert left.winfo_height() == right.winfo_height()
+        heights.add(right.winfo_height())
+        assert mobile.copy_button.instate(["!disabled" if state == "active" else "disabled"])
+        if state == "active":
+            assert mobile.qr_label.winfo_height() >= mobile._qr_image.height()
+            assert service.pairing_credential in mobile.credential_var.get()
+            mobile.copy_button.invoke()
+            mobile.clipboard_append.assert_called_once_with(service.pairing_credential)
+            mobile.clipboard_append.reset_mock()
+        elif state == "expired":
+            mobile.refresh_button.invoke()
+            service.refresh_pairing_credential.assert_called_once_with()
+            service.refresh_pairing_credential.reset_mock()
+        assert str(mobile.credential_label.cget("anchor")) == "center"
+        assert mobile.credential_label.winfo_height() >= mobile.credential_label.winfo_reqheight()
+    assert len(heights) == 1

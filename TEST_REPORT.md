@@ -952,3 +952,27 @@ The local harness ran as `.venv/Scripts/python.exe -X utf8 build/review85.py bef
 The gallery contains 132 matched pairs across Clam, Flatly, Light and Dark at 96 DPI. Each theme includes 1280 by 830, 1000 by 650 and maximized 1920 by 1009 views of all six pages, including all six Settings tabs. Twelve additional captures show the lower portions of Reports, Metadata Sources and Preferences at the smallest size. The review caught a voided-sale line crossing the scrollbar and low-contrast Settings text in Dark. The final captures show the corrected table and theme colors.
 
 An additional Dark check with simulated Tk scaling near 144 DPI at 1000 by 650 showed horizontal scrolling for wide settings sections. Physical Windows scaling above 96 DPI, hosted CI for this diff, owner acceptance and release verification including Issue #22 remain open. The local review files are excluded from version control.
+
+## Desktop navigation and page refinements
+
+Local Windows checks used the repository root at baseline `1cf70d1` with the working changes applied.
+
+| PowerShell command | Result |
+| --- | --- |
+| `.venv/Scripts/python.exe -m pytest -q -ra --tb=short --junitxml=build/focused86.xml tests/test_app_callbacks.py tests/test_main_pages.py tests/test_mobile_connection.py tests/test_settings_management.py tests/test_updates.py tests/test_status_colors.py tests/test_scrolling.py` | 183 passed, 2 skipped, 1 failed |
+| `.venv/Scripts/python.exe -m pytest -q -ra -o faulthandler_timeout=45 --tb=short --junitxml=build/focused86b.xml tests/test_mobile_connection.py tests/test_app_callbacks.py tests/test_main_pages.py tests/test_settings_management.py tests/test_updates.py tests/test_status_colors.py tests/test_scrolling.py` | 184 passed, 2 skipped, 0 failed |
+| `.venv/Scripts/python.exe -m pytest -q -ra --tb=short --junitxml=build/desktop86.xml` | 716 passed, 18 skipped, 0 failed |
+| `.venv/Scripts/python.exe -m pytest -q -rs tests/test_mobile_connection.py 'tests/test_app_callbacks.py::test_sidebar_footer_fits_with_all_navigation_buttons_at_minimum_window_size[1000x650+0+0-1.3333333333333333-clam]'` | 18 passed, 0 skipped, 0 failed |
+| `.venv/Scripts/python.exe -m compileall -q src tests`, `.venv/Scripts/python.exe -m pip check`, `build/phase1-tools/actionlint.exe .github/workflows/ci.yml` and `git diff --check` | Passed |
+
+The first focused run timed out waiting for a localhost HTTP response in `test_pairing_validates_content_and_payload[payload3-400]`. The case passed with the mobile suite first, in the full suite and in the separate check. The cause remains uncertain. No service behavior, timeout or expected response changed.
+
+Each focused run skipped two sidebar cases during Tcl/Tk startup. The full run skipped 17 provider diagnostics because the fixture could not find `ttk/sizegrip.tcl` and one Clam sidebar case during Tcl initialization. The Clam case passed separately. The new assertions exercise sidebar keyboard activation, page changes and workspace width, mapped size limits, native popup colors and Escape, pairing states and callbacks, all ten guide pages and release-note expansion. The taller Update test uses a virtual widget allocation. The constrained startup test sets a mapped window limit.
+
+### Windows visual review
+
+The local harness ran as `.venv/Scripts/python.exe -X utf8 build/review86.py before` and `.venv/Scripts/python.exe -X utf8 build/review86.py after`. Separate disposable profiles used synthetic books, a simulated pairing service and an offline update response. The pairing instructions were checked against `mobile/lib/main.dart` and `mobile/lib/connection/mobile_setup_screen.dart`.
+
+At 96 DPI the window opened at 1280 by 850 with a 1000 by 650 minimum. Clam, Flatly, Light and Dark showed the complete Dashboard at the default size and retained scrolling at the minimum. Collapsing the sidebar recovered 146 pixels. The pairing cards kept equal heights through code expiry. At the default size they measured 404 pixels in Clam and 400 pixels in the other themes. The release-note area grew from 138 pixels to 528 at the default size and 289 at the minimum. Open Catalog and Inventory lists used dark surfaces and teal selection in Dark.
+
+The local gallery includes 60 matched pairs and 16 extra views of the compact sidebar and setup instructions. The review harness and screenshots remain outside version control. Physical higher-DPI displays, live device pairing, packaged updates, hosted CI for this diff and owner acceptance remain unverified.

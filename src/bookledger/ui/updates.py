@@ -49,9 +49,10 @@ class UpdatePage(ttk.Frame):
         self.versions = tk.StringVar(value=f"Installed: {__version__}    Available: checking…")
         self.message = tk.StringVar()
         self.download_status = tk.StringVar()
-        body = scrolling_body(self, getattr(self.winfo_toplevel(), "_mousewheel_router", None))
+        body = scrolling_body(self, getattr(self.winfo_toplevel(), "_mousewheel_router", None), fill_height=True)
         panel = ttk.Frame(body, style="LibraryPanel.TFrame", padding=16)
-        panel.pack(fill="x")
+        body.columnconfigure(0, weight=1)
+        panel.grid(row=0, column=0, sticky="nsew")
         style = ttk.Style(self)
         note_foreground = style.lookup("Intake.TLabel", "foreground") or "black"
         self.status_heading = ttk.Label(panel, textvariable=self.state_text, style="DashboardHeading.TLabel")

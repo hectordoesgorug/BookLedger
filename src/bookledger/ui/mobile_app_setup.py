@@ -68,19 +68,29 @@ class MobileAppSetupPanel(ttk.Frame):
         pairing_frame = ttk.LabelFrame(self, style="Settings.TLabelframe", text="Pair Android companion", padding=10)
         pairing_frame.grid(row=2, column=1, sticky="nsew", padx=(8, 0))
         self.qr_label = ttk.Label(pairing_frame, style="Intake.TLabel", text="Waiting for service…", anchor="center")
-        self.qr_label.pack(fill="both", expand=True)
+        pairing_frame.columnconfigure(0, weight=1)
+        pairing_frame.rowconfigure(0, weight=1, minsize=250)
+        self.qr_label.grid(row=0, column=0, sticky="nsew")
         self.credential_var = tk.StringVar()
         self.credential_label = ttk.Label(
             pairing_frame, style="Intake.TLabel",
             textvariable=self.credential_var,
             font=("Consolas", 9),
-            wraplength=285,
+            wraplength=285, anchor="center",
             justify="center",
         )
-        self.credential_label.pack(fill="x", pady=(8, 4))
+        self.credential_label.grid(row=1, column=0, sticky="ew", pady=(8, 4))
+        line_height = self.credential_label.winfo_reqheight()
+
+        def fit_credential(event):
+            self.credential_label.configure(wraplength=max(260, event.width - 32))
+            lines = 4 if event.width < 380 else 2
+            pairing_frame.rowconfigure(1, minsize=line_height * lines + 12)
+
+        pairing_frame.bind("<Configure>", fit_credential)
 
         actions = ttk.Frame(pairing_frame, style="Card.TFrame")
-        actions.pack(fill="x")
+        actions.grid(row=2, column=0, sticky="ew")
         actions.columnconfigure((0, 1), weight=1, uniform="pairing")
         self.export_button = ttk.Button(actions, text="Export APK", command=on_export_apk)
         self.copy_button = ttk.Button(actions, text="Copy pairing code", command=self._copy_credential)
@@ -90,25 +100,37 @@ class MobileAppSetupPanel(ttk.Frame):
             button.configure(style="Compact.Filter.Library.TButton")
             button.grid(row=i // 2, column=i % 2, sticky="ew", padx=3, pady=3)
 
-        ttk.Label(
-            self, style="Shell.TLabel",
-            text=(
-                "Connect the phone to the same Wi-Fi network, or to this PC's hotspot. "
-                "If Windows Firewall asks, allow BookLedger on Private networks. "
-                "BookLedger does not change firewall rules."
-            ),
-            wraplength=665,
-            justify="left",
-        ).grid(row=3, column=0, columnspan=2, sticky="w", pady=(12, 4))
-        ttk.Label(
-            self, style="Shell.TLabel",
-            text=(
-                "Pairing uses HTTP on the local network. Traffic is not encrypted, "
-                "so a network observer could read credentials. Use a trusted network."
-            ),
-            wraplength=665,
-            justify="left",
-        ).grid(row=4, column=0, columnspan=2, sticky="w", pady=(0, 8))
+        guide = ttk.Frame(self, style="LibraryPanel.TFrame", padding=(14, 10))
+        guide.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(10, 0))
+        ttk.Label(guide, text="Connect your phone", style="DashboardHeading.TLabel").pack(anchor="w")
+        instructions = (
+            "Choose Export APK, transfer the APK to your Android phone and install BookLedger Companion.",
+            "Connect both devices to the same trusted local network or use this PC’s hotspot.",
+            "Use the code above or choose New pairing code if it has expired.",
+            "On your phone, open Pair / Connect and choose Pair with desktop QR code. To pair manually, "
+            "enter the desktop IPv4 address, port and temporary pairing code, then tap Pair manually.",
+            "Confirm the connection before using Single Entry or Bulk Entry to capture and send books.",
+        )
+        lines = []
+        for number, instruction in enumerate(instructions, 1):
+            line = ttk.Label(guide, style="Intake.TLabel", text=f"{number}.  {instruction}", wraplength=630)
+            line.pack(anchor="w", pady=2)
+            lines.append(line)
+        ttk.Separator(guide).pack(fill="x", pady=6)
+        for message in (
+            "If Windows Firewall asks, allow BookLedger on Private networks. BookLedger does not change firewall rules.",
+            "Local HTTP requests are authenticated but unencrypted. A network observer could read credentials. "
+            "Use a trusted network.",
+        ):
+            line = ttk.Label(guide, style="Detail.TLabel", text=message, wraplength=630)
+            line.pack(anchor="w", pady=1)
+            lines.append(line)
+
+        def fit_instructions(event):
+            for line in lines:
+                line.configure(wraplength=max(300, event.width - 36))
+
+        guide.bind("<Configure>", fit_instructions)
 
         self.service.start()
         self.refresh_activity()
@@ -262,6 +284,9 @@ class MobileAppSetupPanel(ttk.Frame):
         code.add_data(payload)
         code.make(fit=True)
         image = code.make_image(fill_color="black", back_color="white").convert("RGB")
+        # Larger address lists can produce a larger QR. Keep that space on expiry.
+        frame = self.qr_label.master
+        frame.rowconfigure(0, minsize=max(image.height + 6, frame.rowconfigure(0, "minsize")))
         self._qr_image = ImageTk.PhotoImage(image, master=self)
         self.qr_label.configure(image=self._qr_image, text="")
         self._last_qr_payload = payload

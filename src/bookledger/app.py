@@ -19,7 +19,7 @@ from PIL import Image, ImageOps, ImageTk
 
 from bookledger import __version__
 from bookledger.ui.updates import UpdatePage
-from bookledger.ui.rounded import configure_rounded_styles
+from bookledger.ui.rounded import configure_rounded_styles, round_badge
 from bookledger.ui.dashboard import build_dashboard
 from bookledger.ui.pages import metric, responsive_row, scrolling_body, section
 from bookledger.services.updates import REPOSITORY_URL
@@ -258,6 +258,44 @@ except ImportError:
     _HAS_TTKBOOTSTRAP = False
 
 
+def _theme_filter_popup(combo):
+    # The native popdown is a Tk Listbox, separate from the ttk field.
+    def apply_colors():
+        style = ttk.Style(combo)
+        popup = combo.tk.call("ttk::combobox::PopdownWindow", combo)
+        combo.tk.call(f"{popup}.f.l", "configure",
+                      "-background", style.lookup("Card.TFrame", "background"),
+                      "-foreground", style.lookup("Intake.TLabel", "foreground"),
+                      "-selectbackground", style.lookup("LibraryPrimary.TButton", "background"),
+                      "-selectforeground", "white")
+
+    combo.configure(postcommand=apply_colors)
+
+
+def _size_main_window(window):
+    # Windows reports decorated client limits only once the root has mapped.
+    window.update_idletasks()
+    max_width, max_height = window.maxsize()
+    if sys.platform == "win32":
+        import ctypes
+        from ctypes import wintypes
+
+        area = wintypes.RECT()
+        spi_getworkarea = 0x0030
+        if ctypes.windll.user32.SystemParametersInfoW(spi_getworkarea, 0, ctypes.byref(area), 0):
+            # Reserve the window frame, including the caption, within the work area.
+            border = window.winfo_rootx() - window.winfo_x()
+            caption = window.winfo_rooty() - window.winfo_y()
+            max_width = min(max_width, area.right - area.left - 2 * border)
+            max_height = min(max_height, area.bottom - area.top - caption - border)
+            width, height = min(1280, max_width), min(850, max_height)
+            x = area.left + (area.right - area.left - width - 2 * border) // 2
+            y = area.top + (area.bottom - area.top - height - caption - border) // 2
+            window.geometry(f"{width}x{height}+{x}+{y}")
+            return
+    window.geometry(f"{min(1280, max_width)}x{min(850, max_height)}")
+
+
 class BookLedgerApp(_WindowBase):
     def __init__(self, paths: AppPaths | None = None):
         if _HAS_TTKBOOTSTRAP:
@@ -370,8 +408,8 @@ class BookLedgerApp(_WindowBase):
             build_providers(self.provider_settings, credentials=self._load_api_credentials())
         )
         self.title(f"{APP_NAME} · Book collection manager")
-        self.geometry("1280x800")
         self.minsize(1000, 650)
+        _size_main_window(self)
         self._configure_style()
         self._build_shell()
         self.show_page("Dashboard")
@@ -434,6 +472,7 @@ class BookLedgerApp(_WindowBase):
                                                   ("active", hover), ("focus", selected)],
                   foreground=[("disabled", self._muted), ("!disabled", foreground)],
                   bordercolor=[("focus", accent)])
+        configure("Counter.TLabel", background=surface, foreground=foreground, font=("Segoe UI", 11, "bold"))
         configure("Metric.TLabel", background=surface, foreground="#68ded1" if dark else "#00736f",
                   font=("Segoe UI", 21, "bold"))
         configure("Library.TCombobox", padding=(6, 7), fieldbackground=surface, foreground=foreground,
@@ -524,6 +563,8 @@ class BookLedgerApp(_WindowBase):
         shell = ttk.Frame(self, style="Shell.TFrame")
         shell.pack(fill="both", expand=True)
         sidebar_width = max(210, tkfont.Font(root=self, font=("Segoe UI", 10, "bold")).measure("Sale History") + NAV_ICON_FRAME_SIZE + 56)
+        self.sidebar_collapsed = False
+        self._sidebar_width = sidebar_width
         self.sidebar = ttk.Frame(shell, padding=(12, 12), width=sidebar_width, style="Sidebar.TFrame")
         self.sidebar.pack(side="left", fill="y")
         self.sidebar.pack_propagate(False)
@@ -537,6 +578,12 @@ class BookLedgerApp(_WindowBase):
                 self._application_banner_image = ImageTk.PhotoImage(banner, master=self)
         except (OSError, ValueError, Image.DecompressionBombError):
             pass
+        try:
+            with Image.open(resource_path("assets", "icon.ico")) as source:
+                icon = source.convert("RGBA").resize((40, 40), Image.Resampling.LANCZOS)
+                self._app_icon = ImageTk.PhotoImage(icon, master=self)
+        except (OSError, ValueError, Image.DecompressionBombError):
+            self._app_icon = None
         self.application_banner_button = ttk.Button(
             brand,
             image=self._application_banner_image or "",
@@ -547,10 +594,11 @@ class BookLedgerApp(_WindowBase):
         self.application_banner_button.bind(
             "<Return>", lambda _event: self.application_banner_button.invoke(), add="+"
         )
-        self.application_banner_button.pack(anchor="w")
+        self.application_banner_button.pack(anchor="center")
 
         self.nav_buttons = {}
         self._nav_image_sets = {}
+        self._guide_icons = {}
         for name, icon_file, fallback in NAVIGATION_ITEMS:
             icon_path = resource_path("assets", icon_file)
             images = []
@@ -558,9 +606,11 @@ class BookLedgerApp(_WindowBase):
                 for visible_size in NAV_ICON_CONTENT_SIZES:
                     raster = render_svg_icon(icon_path, frame_size=NAV_ICON_FRAME_SIZE, content_size=visible_size)
                     if raster is not None:
-                        # Preserve the SVG's internal details on the navy sidebar.
-                        icon = ImageOps.colorize(raster.convert("L"), "#ffffff", "#18617a",
-                                                 blackpoint=105, whitepoint=228)
+                        if name not in self._guide_icons:
+                            glyph = Image.new("RGBA", raster.size, "#00766e")
+                            glyph.putalpha(raster.getchannel("A"))
+                            self._guide_icons[name] = ImageTk.PhotoImage(glyph, master=self)
+                        icon = Image.new("RGBA", raster.size, "white")
                         icon.putalpha(raster.getchannel("A"))
                         images.append(ImageTk.PhotoImage(icon, master=self))
             self._nav_image_sets[name] = tuple(images)
@@ -582,18 +632,32 @@ class BookLedgerApp(_WindowBase):
             if images:
                 button.bind("<Enter>", lambda _event, target=button: self._animate_navigation_button(target, 2))
                 button.bind("<Leave>", lambda _event, target=button: self._animate_navigation_button(target, 0))
-            help_text = NAVIGATION_TOOLTIPS[name]
+            help_text = f"{name} · {NAVIGATION_TOOLTIPS[name]}"
             button.bind("<Enter>", lambda event, message=help_text: self._show_hover_tooltip(event, message), add="+")
             button.bind("<Leave>", self._hide_hover_tooltip, add="+")
         ttk.Frame(self.sidebar, style="Sidebar.TFrame").pack(fill="both", expand=True)
         footer = ttk.Frame(self.sidebar, style="Sidebar.TFrame")
         footer.pack(fill="x")
         self._build_sidebar_footer(footer)
+        self.mobile_connection_status_label.bind(
+            "<Enter>", lambda event: self._show_hover_tooltip(event, self._connection_description))
+        self.mobile_connection_status_label.bind("<Leave>", self._hide_hover_tooltip)
 
         right = ttk.Frame(shell, padding=(10, 16), style="Shell.TFrame")
         right.pack(side="left", fill="both", expand=True)
         header = ttk.Frame(right, style="Shell.TFrame", padding=(10, 0))
         header.pack(fill="x", pady=(0, 14))
+        self.sidebar_toggle = ttk.Button(header, text="«", width=2, style="Library.TButton",
+                                         takefocus=True, command=lambda: self._toggle_sidebar())
+        self.sidebar_toggle.pack(side="left", padx=(0, 10))
+        self.sidebar_toggle.bind("<Enter>", lambda event: self._show_hover_tooltip(
+            event, "Expand sidebar" if self.sidebar_collapsed else "Collapse sidebar"))
+        self.sidebar_toggle.bind("<Leave>", self._hide_hover_tooltip)
+        def toggle_from_keyboard(_event):
+            self.sidebar_toggle.invoke()
+            return "break"
+
+        self.sidebar_toggle.bind("<Return>", toggle_from_keyboard)
         self.page_title = ttk.Label(header, text="Dashboard", style="PageTitle.TLabel")
         self.page_title.pack(side="left")
         self.global_search = tk.StringVar()
@@ -658,14 +722,12 @@ class BookLedgerApp(_WindowBase):
             except (OSError, ValueError, Image.DecompressionBombError):
                 self._brand_image = None
 
-        if self._brand_image is None:
-            self.brand_logo_label.configure(image="")
-            if not self.brand_logo_label.winfo_manager():
-                self.brand_logo_label.pack(anchor="w", pady=(0, 8))
-        else:
-            self.brand_logo_label.configure(image=self._brand_image)
-            if not self.brand_logo_label.winfo_manager():
-                self.brand_logo_label.pack(anchor="w", pady=(0, 8))
+        if getattr(self, "sidebar_collapsed", False):
+            self.brand_logo_label.configure(image=self._brand_image or "")
+            return
+        self.brand_logo_label.configure(image=self._brand_image or "")
+        if not self.brand_logo_label.winfo_manager():
+            self.brand_logo_label.pack(anchor="w", pady=(0, 8))
 
     def _animate_navigation_button(self, button, target_index):
         try:
@@ -694,6 +756,27 @@ class BookLedgerApp(_WindowBase):
             button._nav_animation_after_id = self.after(1, advance)
         except (AttributeError, tk.TclError):
             return
+
+    def _toggle_sidebar(self):
+        compact = self.sidebar_collapsed = not self.sidebar_collapsed
+        self._hide_hover_tooltip()
+        self.sidebar.configure(width=64 if compact else self._sidebar_width,
+                               padding=(6 if compact else 12, 12))
+        self.sidebar_toggle.configure(text="»" if compact else "«")
+        image = self._app_icon if compact else self._application_banner_image
+        self.application_banner_button.configure(image=image or "", text="" if image else ("BL" if compact else "BookLedger"))
+        for name, _, fallback in NAVIGATION_ITEMS:
+            button = self.nav_buttons[name]
+            if button._nav_frame_images:
+                button.configure(compound="none" if compact else "left", padding=(4 if compact else 10, 2))
+            else:
+                button.configure(text=fallback if compact else f"{fallback}   {name}")
+        if compact:
+            self.brand_logo_label.pack_forget()
+        else:
+            self.brand_logo_label.pack(before=self.mobile_connection_status_label, anchor="w", pady=(0, 8))
+        self.mobile_connection_status_label.pack_configure(anchor="center" if compact else "w")
+        self._update_mobile_connection_indicator()
 
     def _update_active_navigation(self):
         for name, button in getattr(self, "nav_buttons", {}).items():
@@ -850,9 +933,35 @@ class BookLedgerApp(_WindowBase):
         surface = style.lookup("Card.TFrame", "background")
         ink = style.lookup("Intake.TLabel", "foreground")
         dark = style.theme_use() == "bootstrap-dark"
-        panel = ttk.Frame(self.workspace, style="LibraryPanel.TFrame", padding=16)
+        project = ttk.Frame(self.workspace, style="LibraryPanel.TFrame", padding=14)
+        project.pack(fill="x", pady=(0, 8))
+        icon = getattr(self, "_app_icon", None)
+        if icon:
+            ttk.Label(project, image=icon, style="Card.TLabel").pack(side="left", padx=(0, 12))
+        ttk.Button(project, text="Project on GitHub", style="Filter.Library.TButton",
+                   command=lambda: self._open_github()).pack(side="right")
+        ttk.Label(project, text=APP_NAME, style="Metric.TLabel").pack(anchor="w")
+        ttk.Label(project, text=f"Version {__version__}  ·  Personal book collection and inventory manager",
+                  style="Intake.TLabel").pack(anchor="w")
+
+        credits = ttk.Frame(self.workspace, style="LibraryPanel.TFrame", padding=(14, 10))
+        credits.pack(fill="x", side="bottom", pady=(8, 0))
+        ttk.Label(credits, text="License and credits", style="Card.TLabel").pack(anchor="w")
+        ttk.Label(credits, style="Detail.TLabel", wraplength=660,
+                  text="Original source © 2026 hectordoesgorug · MIT License. Banner and app icon created with ChatGPT. "
+                       "See LICENSE and THIRD_PARTY_NOTICES.md for terms and third-party credits.").pack(anchor="w")
+
+        panel = ttk.Frame(self.workspace, style="LibraryPanel.TFrame", padding=14)
         panel.pack(fill="both", expand=True)
-        ttk.Label(panel, text="BookLedger User Guide", style="Detail.TLabel").pack(anchor="w", pady=(0, 6))
+        ttk.Label(panel, text="BookLedger User Guide", style="DashboardHeading.TLabel").pack(anchor="w")
+        topics = ttk.Frame(panel, style="Card.TFrame")
+        topics.pack(fill="x", pady=(8, 10))
+        for column, index in enumerate((1, 2, 3)):
+            name, title, _ = ABOUT_GUIDE_PAGES[index]
+            topics.columnconfigure(column, weight=1, uniform="topic")
+            ttk.Button(topics, text=title, compound="left", image=BookLedgerApp._about_icon(self, name),
+                       style="Dashboard.TButton", command=lambda i=index: self._show_about_manual_page(i)
+                       ).grid(row=0, column=column, sticky="ew", padx=3)
         heading = ttk.Frame(panel, style="Card.TFrame")
         heading.pack(fill="x", pady=(0, 10))
         self.about_icon_label = ttk.Label(heading, style="Intake.TLabel")
@@ -871,14 +980,14 @@ class BookLedgerApp(_WindowBase):
         self.about_next_button = ttk.Button(navigation, text="Next", style="Intake.LibraryPrimary.TButton", command=lambda: self._show_about_manual_page(self.about_page_index + 1))
         self.about_next_button.pack(side="left", padx=(8, 0))
         frame.pack(fill="both", expand=True)
-        text = tk.Text(frame, background=surface, foreground=ink, highlightthickness=0, wrap="word", height=18, relief="flat", borderwidth=0, padx=18, pady=12, font=("Segoe UI", 11), spacing1=3, spacing3=8)
+        text = tk.Text(frame, background=surface, foreground=ink, highlightthickness=0, wrap="word", height=18, relief="flat", borderwidth=0, padx=6, pady=3, font=("Segoe UI", 11), spacing1=2, spacing3=3)
         scrollbar = ttk.Scrollbar(frame, orient="vertical", command=text.yview)
         text.configure(yscrollcommand=scrollbar.set)
         text.pack(side="left", fill="both", expand=True)
         scrollbar.pack(side="right", fill="y")
-        text.tag_configure("body", font=("Segoe UI", 11), foreground=ink, lmargin1=10, lmargin2=28, spacing3=9)
+        text.tag_configure("body", font=("Segoe UI", 11), foreground=ink, lmargin1=10, lmargin2=28, spacing3=3)
         text.tag_configure("strong", font=("Segoe UI", 11, "bold"), foreground=ink)
-        text.tag_configure("bullet", lmargin1=18, lmargin2=38, spacing3=7)
+        text.tag_configure("bullet", lmargin1=18, lmargin2=38, spacing3=3)
         text.tag_configure("steps", lmargin1=22, lmargin2=48, spacing3=7)
         text.tag_configure("note", foreground="#acd6ff" if dark else "#245b9e", background="#163754" if dark else "#edf5ff", lmargin1=12, lmargin2=30, spacing1=5, spacing3=10)
         text.tag_configure("warning", foreground=status_color_for_theme(ERROR_COLOR, style.theme_use()), background="#492533" if dark else "#fff1f0", lmargin1=12, lmargin2=30, spacing1=5, spacing3=10)
@@ -890,11 +999,18 @@ class BookLedgerApp(_WindowBase):
         if wheel_router is not None:
             wheel_router.register(text, frame)
 
+    def _about_icon(self, name):
+        if getattr(self, "_active_theme", "") != "bootstrap-dark":
+            icon = getattr(self, "_guide_icons", {}).get(name)
+            if icon:
+                return icon
+        images = getattr(self, "_nav_image_sets", {}).get(name, ())
+        return images[0] if images else ""
+
     def _show_about_manual_page(self, index):
         self.about_page_index = max(0, min(index, len(ABOUT_GUIDE_PAGES) - 1))
         icon_page, heading, paragraphs = ABOUT_GUIDE_PAGES[self.about_page_index]
-        images = getattr(self, "_nav_image_sets", {}).get(icon_page, ())
-        self.about_icon_label.configure(image=images[0] if images else "")
+        self.about_icon_label.configure(image=BookLedgerApp._about_icon(self, icon_page))
         self.about_heading_label.configure(text=heading)
         self.about_page_count.configure(text=f"{self.about_page_index + 1} of {len(ABOUT_GUIDE_PAGES)}")
         self.about_text.configure(state="normal")
@@ -958,6 +1074,7 @@ class BookLedgerApp(_WindowBase):
             ttk.Label(filters, text=label, style="Detail.TLabel").grid(row=0, column=column, sticky="w")
             combo = ttk.Combobox(filters, textvariable=variable, values=values, state="readonly",
                                  width=1, style="Library.TCombobox")
+            _theme_filter_popup(combo)
             combo.grid(row=1, column=column, sticky="ew", padx=(0, 8))
             combo.bind("<<ComboboxSelected>>", lambda _event: self._populate_catalog())
         ttk.Button(filters, text="Clear", style="Filter.Library.TButton", command=self._clear_filters).grid(row=1, column=4)
@@ -980,6 +1097,7 @@ class BookLedgerApp(_WindowBase):
             ttk.Label(filters, text="Sort by", style="Detail.TLabel").grid(row=0, column=5, sticky="w", padx=(12, 0))
             self.catalog_sort = tk.StringVar(value=getattr(self, "_catalog_sort_value", "Title"))
             sort_box = ttk.Combobox(filters, style="Library.TCombobox", textvariable=self.catalog_sort, values=("Title", "Copy ID", "Price"), state="readonly", width=1)
+            _theme_filter_popup(sort_box)
             sort_box.grid(row=1, column=5, sticky="ew", padx=(12, 4))
             sort_box.bind("<<ComboboxSelected>>", self._catalog_sort_changed)
             descending = getattr(self, "_catalog_sort_descending", False)
@@ -1207,6 +1325,7 @@ class BookLedgerApp(_WindowBase):
                 padx=7,
                 pady=3,
             )
+            round_badge(genre, self._surface)
             genre.pack(anchor="w")
             footer = ttk.Frame(card, style="Card.TFrame")
             footer.pack(fill="x", pady=(6, 0))
@@ -1861,7 +1980,7 @@ class BookLedgerApp(_WindowBase):
             tab = ttk.Frame(notebook, padding=6, style="Workspace.TFrame")
             notebook.add(tab, text=name)
             tabs[name] = tab if name == "Poster Setup" else scrolling_body(
-                tab, self._mousewheel_router, fit_width=False
+                tab, self._mousewheel_router, fit_width=False, fill_height=name == "Mobile App Setup"
             )
 
         self._build_mobile_app_setup(tabs["Mobile App Setup"])
@@ -1878,7 +1997,8 @@ class BookLedgerApp(_WindowBase):
             self.mobile_activity_store,
             on_export_apk=self.export_apk,
         )
-        panel.pack(fill="both", expand=True)
+        parent.columnconfigure(0, weight=1)
+        panel.grid(row=0, column=0, sticky="nsew")
         self._mobile_app_setup_panel = panel
         return panel
 
@@ -2868,7 +2988,8 @@ class BookLedgerApp(_WindowBase):
                 self._mobile_service_error_logged = True
         if service.status != "error":
             self._mobile_service_error_logged = False
-        variable.set(text)
+        self._connection_description = text
+        variable.set("●" if getattr(self, "sidebar_collapsed", False) else text)
         # The sidebar stays navy in every theme.
         label.configure(foreground=status_color_for_theme(color, "bootstrap-dark"))
         self._mobile_indicator_last_connected = service.connected

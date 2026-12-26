@@ -1129,6 +1129,7 @@ def test_catalog_card_shows_identity_hierarchy_and_no_price(dpi, tmp_path, resiz
         assert texts[-1] == "Copy 1 of 3"
         assert not any("1234.56" in text or "Price" in text for text in texts)
         genre_label = next(widget for widget in widgets if isinstance(widget, tk.Label) and "Literary Fiction" in widget.cget("text"))
+        assert genre_label.cget("image")
         assert genre_label.winfo_width() < card.winfo_width() * 0.75
         assert genre_label.cget("background") != style.lookup("TFrame", "background")
         assert card.winfo_width() == width
@@ -1206,6 +1207,9 @@ def test_dashboard_metrics_actions_and_recent_gallery(resize_window, tmp_path):
             (body,) = canvas.winfo_children()
             cards, actions, recent, summary = body.winfo_children()
             assert cards.grid_size() == (6, 1)
+            for group in (cards, summary.winfo_children()[1]):
+                assert all(card.winfo_children()[0].cget("style") == "Counter.TLabel"
+                           for card in group.winfo_children())
             metrics = [tuple(label.cget("text") for label in card.winfo_children())
                        for card in cards.winfo_children()]
             assert metrics == [(name.title() if name == "Total copies" else name, str(value))
