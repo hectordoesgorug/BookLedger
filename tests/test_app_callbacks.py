@@ -4,7 +4,7 @@ from tkinter import font as tkfont
 from tkinter import ttk
 from pathlib import Path
 from types import SimpleNamespace
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageOps
 import pytest
 
 from bookledger import app as app_module
@@ -972,8 +972,8 @@ def test_catalog_cards_keep_equal_text_and_overall_heights_for_long_values(resiz
         # Two portrait cards fit side by side within the hosted client limit.
         root.maxsize(1008, 681)
         resize_window(root, 1008, 681, "+0+0")
-        title_font = tkfont.Font(root=root, family="Segoe UI", size=12, weight="bold")
-        author_font = tkfont.Font(root=root, family="Segoe UI", size=10)
+        title_font = tkfont.Font(root=root, family="Segoe UI", size=11, weight="bold")
+        author_font = tkfont.Font(root=root, family="Segoe UI", size=9)
         parent = ttk.Frame(root)
         parent.pack()
         title_height = BookLedgerApp._catalog_two_line_height(
@@ -1059,7 +1059,6 @@ def test_catalog_card_shows_identity_hierarchy_and_no_price(dpi, tmp_path, resiz
         subject._queue_catalog_layout = lambda *_args: None
         subject.theme_style = style
         BookLedgerApp._configure_style(subject)
-        subject._card_surface = lambda parent, padding: BookLedgerApp._card_surface(subject, parent, padding)
         subject.paths = SimpleNamespace(data=tmp_path)
         subject.open_copy_details = lambda *_args: None
         subject.show_copy_context_menu = lambda *_args: None
@@ -1103,7 +1102,15 @@ def test_catalog_card_shows_identity_hierarchy_and_no_price(dpi, tmp_path, resiz
 
         collect(card)
         assert texts[-2] == "BL-000007"
-        assert card.cget("background") == subject._surface
+        assert card.cget("style") == "CatalogCard.TFrame"
+        assert style.lookup("Card.TLabel", "background") == subject._surface
+        assert subject._catalog_title_font.cget("size") == 11
+        assert subject._catalog_title_font.cget("weight") == "bold"
+        assert subject._catalog_author_font.cget("size") == 9
+        assert subject._catalog_genre_font.cget("size") == 8
+        for detail in card.winfo_children()[-1].winfo_children():
+            assert detail.cget("style") == "CopyDetail.TLabel"
+            assert tkfont.Font(root=root, font=style.lookup(detail.cget("style"), "font")).cget("size") == 8
         assert "Photo Unavailable" in texts
         art = card.winfo_children()[0]
         assert art.cget("background") == subject._preview
@@ -1163,10 +1170,13 @@ def test_dashboard_preserves_metrics_actions_and_recent_table(resize_window):
         counts = {"Total copies": 15, "Distinct Titles": 9, "Available": 6,
                   "Listed": 4, "Not for Sale": 3, "Sold": 2}
         root.catalog = SimpleNamespace(counts=lambda: counts, list_copies=lambda: [])
-        root._card_surface = lambda parent: BookLedgerApp._card_surface(root, parent)
         root._make_tree = lambda *args, **kw: BookLedgerApp._make_tree(root, *args, **kw)
         root._catalog_action_button = ttk.Button
-        root.open_add_form = root._open_poster_folder = root.create_backup = lambda: None
+        clicked = []
+        root.open_add_form = lambda: clicked.append("add")
+        root.show_page = clicked.append
+        root._open_poster_folder = lambda: clicked.append("folder")
+        root.create_backup = lambda: clicked.append("backup")
         root._on_tree_double_click = lambda event: None
         BookLedgerApp._build_dashboard(root)
         root.update_idletasks()
@@ -1181,10 +1191,61 @@ def test_dashboard_preserves_metrics_actions_and_recent_table(resize_window):
         buttons = actions.winfo_children()
         assert len(buttons) == 4
         assert buttons[0].cget("style") == "LibraryPrimary.TButton"
+        for button in buttons:
+            button.invoke()
+        assert clicked == ["add", "Catalog", "folder", "backup"]
         assert buttons[-1].winfo_x() + buttons[-1].winfo_reqwidth() <= actions.winfo_width()
         assert root.tree.cget("style") == "Inventory.Treeview"
         assert root.tree["columns"] == ("code", "title", "author", "status", "price")
         assert recent.winfo_ismapped()
+    finally:
+        root.destroy()
+
+
+def test_rounded_intake_and_library_controls_reuse_native_elements(resize_window):
+    try:
+        root = tk.Tk()
+    except tk.TclError as exc:
+        pytest.skip(f"Tk intake geometry requires a display: {exc}")
+    try:
+        resize_window(root, 960, 700, "+0+0")
+        style = root.theme_style = ttk.Style(root)
+        ttk.Style.theme_use(style, "clam")
+        BookLedgerApp._configure_style(root)
+        tiles = dict(style._library_tiles)
+        BookLedgerApp._configure_style(root)
+        assert style._library_tiles == tiles
+        assert not style.layout("TButton")[0][0].startswith("BookLedger.")
+        assert not style.layout("TCombobox")[0][0].startswith("BookLedger.")
+        for name in ("Library.TButton", "LibraryPrimary.TButton", "Filter.Library.TButton",
+                     "Intake.LibraryPrimary.TButton", "Library.TCombobox"):
+            assert style.layout(name)[0][0].startswith("BookLedger.")
+            assert style.lookup(name, "bordercolor", ("focus",)) != style.lookup(name, "bordercolor")
+        root.workspace = ttk.Frame(root, style="Workspace.TFrame")
+        root.workspace.pack(fill="both", expand=True)
+        calls = []
+        root.open_add_form = lambda: calls.append("intake")
+        root._incoming_reception_active = False
+        root._catalog_action_buttons = []
+        root._catalog_action_button = lambda *args, **kw: BookLedgerApp._catalog_action_button(root, *args, **kw)
+        BookLedgerApp._build_acquisitions(root)
+        root.update_idletasks()
+        intake, rules = root.workspace.winfo_children()
+        assert intake.cget("style") == rules.cget("style") == "LibraryPanel.TFrame"
+        (button,) = root._catalog_action_buttons
+        assert isinstance(button, ttk.Button)
+        assert button.cget("style") == "Intake.LibraryPrimary.TButton"
+        assert button.cget("takefocus") != "0"
+        for state in ("active", "pressed", "focus", "disabled"):
+            button.state([state])
+            root.update_idletasks()
+            assert button.instate([state])
+            if state == "disabled":
+                button.invoke()
+                assert calls == []
+            button.state(["!" + state])
+        button.invoke()
+        assert calls == ["intake"]
     finally:
         root.destroy()
 
@@ -1256,6 +1317,7 @@ def test_inventory_filter_toolbar_stays_inside_a_small_supported_workspace(resiz
         sidebar.pack_propagate(False)
         workspace = ttk.Frame(shell, padding=(22, 18))
         workspace.pack(side="left", fill="both", expand=True)
+        clicked = []
         subject = SimpleNamespace(
             workspace=workspace,
             current_page="Inventory",
@@ -1265,15 +1327,15 @@ def test_inventory_filter_toolbar_stays_inside_a_small_supported_workspace(resiz
             ),
             theme_style=ttk.Style(root),
             currency="PHP",
-            open_add_form=lambda: None,
-            open_selected_edit=lambda: None,
-            _clear_filters=lambda: None,
+            open_add_form=lambda: clicked.append("add"),
+            open_selected_edit=lambda: clicked.append("edit"),
+            _clear_filters=lambda: clicked.append("clear"),
             _catalog_action_button=lambda parent, **options: ttk.Button(parent, **options),
             _make_tree=lambda parent, **options: BookLedgerApp._make_tree(subject, parent, **options),
             _on_tree_double_click=lambda _event: None,
             _on_inventory_right_click=lambda _event: None,
             _sort_inventory=lambda _column: None,
-            _populate_catalog=lambda: None,
+            _populate_catalog=lambda: clicked.append("filter"),
         )
         BookLedgerApp._configure_style(subject)
         BookLedgerApp._build_catalog_page(subject, inventory=True)
@@ -1290,12 +1352,22 @@ def test_inventory_filter_toolbar_stays_inside_a_small_supported_workspace(resiz
             child.winfo_x() + child.winfo_width() for child in toolbar.winfo_children()
         ) <= toolbar.winfo_width()
         assert subject.tree_container.winfo_width() <= workspace.winfo_width()
+        for button in workspace.winfo_children()[0].winfo_children():
+            if isinstance(button, ttk.Button):
+                button.invoke()
+        combo = next(w for w in toolbar.winfo_children() if isinstance(w, ttk.Combobox))
+        assert combo.instate(["readonly"])
+        combo.current(1)
+        combo.event_generate("<<ComboboxSelected>>")
+        assert subject.genre_filter.get() == "Science"
+        next(w for w in toolbar.winfo_children() if isinstance(w, ttk.Button)).invoke()
+        assert clicked == ["filter", "add", "edit", "filter", "clear"]
     finally:
         root.destroy()
 
 
 @pytest.mark.parametrize(("mode", "extension"), (("RGB", ".jpg"), ("RGBA", ".png")))
-def test_catalog_thumbnail_preserves_existing_resize_and_status_output(tmp_path, mode, extension):
+def test_catalog_thumbnail_uses_centered_cover_and_preserves_status_output(tmp_path, mode, extension):
     path = tmp_path / f"cover{extension}"
     cover = Image.new(mode, (640, 900), "#49627f")
     draw = ImageDraw.Draw(cover)
@@ -1305,10 +1377,7 @@ def test_catalog_thumbnail_preserves_existing_resize_and_status_output(tmp_path,
 
     for status in ("Available", "Sold"):
         with Image.open(path) as source:
-            expected = source.convert("RGB")
-            expected.thumbnail(
-                (166, 249), Image.Resampling.LANCZOS
-            )
+            expected = ImageOps.fit(source.convert("RGB"), (166, 249), Image.Resampling.LANCZOS)
             expected = BookLedgerApp._sold_thumbnail(expected, status)
 
         actual = BookLedgerApp._load_catalog_thumbnail(path, status)
@@ -1328,22 +1397,36 @@ def test_catalog_dimensions_scale_as_portrait(dpi, width, preview):
     assert gap % 2 == 0 and card > size[0]
 
 
-@pytest.mark.parametrize(("original", "expected"), [
-    ((400, 600), (166, 249)), ((600, 300), (166, 83)), ((450, 450), (166, 166)),
-    ((100, 600), (41, 249)), ((20, 30), (166, 249)), ((800, 40), (166, 8)),
+@pytest.mark.parametrize("original", [
+    (400, 600), (600, 300), (450, 450), (100, 600), (20, 30), (800, 40),
 ])
-def test_catalog_thumbnail_fits_without_cropping_or_changing_source(tmp_path, original, expected):
+def test_catalog_thumbnail_fills_preview_with_centered_crop_and_keeps_source(tmp_path, original):
     path = tmp_path / "book.png"
-    image = Image.new("RGB", original, "white")
+    width, height = original
+    image = Image.new("RGB", original, "red")
+    # Mark the largest centered 2:3 rectangle. An off-center or stretched
+    # thumbnail would include red or distort the circle at its center.
+    unit = min(width / 2, height / 3)
+    cx, cy = width / 2, height / 2
     draw = ImageDraw.Draw(image)
-    draw.rectangle((0, 0, original[0] - 1, original[1] - 1), outline="black", width=max(2, min(original) // 5))
+    draw.rectangle((cx - unit, cy - 1.5 * unit, cx + unit, cy + 1.5 * unit), fill="white")
+    radius = unit / 2
+    draw.ellipse((cx - radius, cy - radius, cx + radius, cy + radius), fill="black")
     image.save(path)
     stored = path.read_bytes()
     result = BookLedgerApp._load_catalog_thumbnail(path, "Available")
-    assert result.size == expected
-    for x in (0, result.width - 1):
-        for y in (0, result.height - 1):
-            assert max(result.getpixel((x, y))) < 30
+    assert result.size == (166, 249)
+    for x in (8, 157):
+        for y in (8, 240):
+            assert min(result.getpixel((x, y))) > 220
+    black = result.convert("L").point(lambda value: 255 if value < 128 else 0)
+    left, top, right, bottom = black.getbbox()
+    # Allow a source pixel of rasterization error for very small originals.
+    tolerance = 1 + 83 / unit
+    assert abs((right - left) - (bottom - top)) <= tolerance
+    assert abs((left + right) / 2 - 83) <= tolerance
+    assert abs((top + bottom) / 2 - 124.5) <= tolerance
+    assert abs(right - left - 83) <= tolerance
     assert path.read_bytes() == stored
 
 
@@ -1796,6 +1879,7 @@ def test_configure_style_uses_the_matching_ttk_configure_call(
 
     monkeypatch.setattr(app_module.ttk.Style, "configure", native_configure)
     monkeypatch.setattr(app_module.ttk.Style, "map", lambda _style, name, **options: maps.append(("native", name, options)))
+    monkeypatch.setattr(app_module, "configure_rounded_styles", lambda *_args, **_kw: None)
     subject = SimpleNamespace(theme_style=ThemeStyle())
 
     BookLedgerApp._configure_style(subject)

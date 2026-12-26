@@ -869,3 +869,31 @@ PowerShell commands ran from the repository root with Python 3.14.6, Tk 8.6 and 
 | `.venv/Scripts/python.exe -m compileall -q src tests` and `git diff --check` | Passed. |
 
 In all four themes the running Catalog displayed five disposable copies in three columns at 1008 by 681. Each card measured 190 by 417 pixels. Long titles and authors wrapped to two lines with ellipses and fit their respective 46- and 38-pixel containers. Scrolling reached the last row. The failure was confined to the synthetic layout. Hosted verification remains pending.
+
+## Catalog typography, photo fitting and rounded controls
+
+[Hosted CI run 7](https://github.com/hectordoesgorug/BookLedger/actions/runs/51871059099) passed on the starting commit `b632de0`. The following checks apply to the local working tree. No hosted run was triggered for these changes.
+
+### Windows desktop tests
+
+PowerShell commands ran from the repository root. The development environment used Python 3.14.6, Tk 8.6 and ttkbootstrap 2.2.10. The additional pinned selection used ttkbootstrap 2.2.3.
+
+| Command | Result |
+| --- | --- |
+| `.venv/Scripts/python.exe -m pytest tests/test_app_callbacks.py tests/test_intake_ui.py tests/test_catalog_card_text.py tests/test_catalog.py tests/test_genre_colors.py tests/test_status_colors.py -q -ra --tb=short --junitxml=build/focused83.xml` | 225 passed, 0 failed, 2 sidebar startup skips. |
+| `.venv/Scripts/python.exe -m pytest -q -ra --tb=short --junitxml=build/desktop83.xml` | 712 passed, 0 failed, 19 skipped. The provider fixture lacked `ttk/sizegrip.tcl` for 17 cases. Tcl/Tk startup skipped the Flatly sidebar and Dashboard cases. |
+| `.venv/Scripts/python.exe -m pytest tests/test_app_callbacks.py -k "dashboard or (sidebar_footer and flatly and 960x700)" -q -rs` | Both cases passed in isolation. |
+| `build/ci78-venv/Scripts/python.exe -m pytest tests/test_app_callbacks.py -k "catalog_card or catalog_thumbnail or catalog_grid or dashboard or rounded or inventory_filter or configure_style" -q --tb=short -rs` | 23 passed, 0 failed, 0 skipped. |
+| `.venv/Scripts/python.exe -m compileall -q src tests`, `.venv/Scripts/python.exe -m pip check`, `build/phase1-tools/actionlint.exe .github/workflows/ci.yml` and `git diff --check` | Passed. |
+
+An initial Inventory callback test omitted the first population of the table from its expected sequence. The corrected assertion covers that call as well as Add, Edit, filter selection and Clear. The thumbnail checks use a centered circle and edge markers to detect off-center crops or distortion, compare stored bytes before and after rendering and verify sold-image processing. The constrained text-height and responsive grid cases ran in the full suite.
+
+### Native review
+
+The local disposable harness ran as `.venv/Scripts/python.exe build/review83.py before` and `.venv/Scripts/python.exe build/review83.py after`. It used the starting commit's application module for the comparison and 16 synthetic records in each run. The review files are outside version control.
+
+- Dashboard, Catalog, Inventory and Acquisitions were captured at 1280 by 830 and 1000 by 700 in Clam, Flatly, Light and Dark. The gallery contains 40 matching pairs, including scrolled views, plus four Inventory state captures.
+- At 96 DPI, the grid retained five and three columns respectively. Cards measured 190 by 407 pixels with this sample, down from 190 by 417. The centered crop filled the 166 by 249 preview. Missing-photo text, SOLD indicators, locks and long text remained visible.
+- Nominal corner radii were 10 pixels for statistics and intake panels, 8 for Catalog cards and 6 for buttons and filter controls. The initial single-pixel tile center was slow to paint. The final styles reuse wider tiles per theme and scale. The Tk image list stayed unchanged during scrolling.
+- The review exercised active-session theme changes, checked saved preferences and inspected focus, active, pressed, disabled and selected states. The Down key opened the native combobox list in every theme.
+- Physical Windows scaling above 96 DPI remains unverified. Simulated Tk scaling covered the Catalog geometry at 96 and 144 DPI. Owner visual acceptance and hosted verification of the local changes remain pending.

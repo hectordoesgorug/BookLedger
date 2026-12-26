@@ -4,7 +4,9 @@
 
 Dashboard, Catalog and Inventory now share navy navigation, teal primary actions and themed workspace surfaces. Dashboard shows six compact metrics and uses the Inventory table style for recent copies. Catalog groups sorting with filters, places the permanent Copy ID beside the ordinal and uses a compact genre badge. The preview area and empty space below cards follow the active theme.
 
-At 96 DPI, Catalog cards are 190 pixels wide with 166 by 249 pixel portrait previews and 12 pixels between cards. The grid uses the available canvas width after the scrollbar. Photos fit the preview without cropping, and the original files stay unchanged. Long copy labels can stack above the permanent ID.
+At 96 DPI, Catalog cards are 190 pixels wide with 166 by 249 pixel portrait previews and 12 pixels between cards. The grid uses the available canvas width after the scrollbar. Catalog thumbnails use a centered crop to fill the preview while preserving the photo's proportions. Stored photos, forms, Details and posters are unchanged. Long copy labels can stack above the permanent ID.
+
+Catalog titles use 11-point bold type, authors use 9 points and genre badges, copy numbers and Copy IDs use 8 points. The title and author still allow two measured lines each. Dashboard statistics, Catalog cards and the two Acquisitions panels have rounded borders. The related actions and Catalog and Inventory filter controls use rounded native ttk styles.
 
 Local Windows review covered Clam, Flatly, Light and Dark at 96 DPI. Owner visual acceptance and higher physical DPI checks remain open.
 
