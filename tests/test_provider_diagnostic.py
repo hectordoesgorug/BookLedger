@@ -142,6 +142,20 @@ def _check_settings_tabs(harness, monkeypatch):
         "Mobile App Setup", "Metadata Sources", "API Management", "Storage and Backup", "Poster Setup", "Preferences",
     )
     assert tuple(notebook.tab(index, "text") for index in range(len(expected_tabs))) == expected_tabs
+    assert notebook.index(notebook.select()) == 0
+    tabs = [notebook.nametowidget(tab) for tab in notebook.tabs()]
+    assert tabs[0].winfo_children()
+    assert all(not tab.winfo_children() for tab in tabs[1:])
+    for index in range(1, len(tabs)):
+        notebook.select(index)
+        tk_root.update()
+        assert tabs[index].winfo_children()
+        assert all(not tab.winfo_children() for tab in tabs[index + 1:])
+    children = [tab.winfo_children() for tab in tabs]
+    for index, tab in enumerate(tabs):
+        notebook.select(index)
+        tk_root.update()
+        assert tab.winfo_children() == children[index]
     assert {descriptor.name for descriptor in PROVIDER_REGISTRY if descriptor.implemented} == {
         "Open Library", "Google Books", "Archive.org", "Booktopia", "Bigbook", "Hardcover",
     }
@@ -245,6 +259,28 @@ def _check_settings_tabs(harness, monkeypatch):
         "retry_storage_recovery",
     ]
     assert ("help", "Google Books") in actions
+
+    # Unsaved edits remain in the tab until a page refresh discards them.
+    provider_var = harness._provider_variables["open_library"]
+    saved_enabled = provider_var.get()
+    provider_var.set(not saved_enabled)
+    notebook.select(1)
+    tk_root.update()
+    notebook.select(2)
+    tk_root.update()
+    notebook.select(1)
+    tk_root.update()
+    assert provider_var.get() != saved_enabled
+    status = harness._provider_config_status
+    assert status.trace_info()
+    harness.refresh_current()
+    tk_root.update()
+    assert not notebook.winfo_exists()
+    assert not status.trace_info()
+    assert harness.settings_notebook.index("current") == 0
+    harness.settings_notebook.select(1)
+    tk_root.update()
+    assert harness._provider_variables["open_library"].get() == saved_enabled
 
 
 def test_archive_org_diagnostic_reports_supported_fields_and_n_a_fields():

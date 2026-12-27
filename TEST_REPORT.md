@@ -1343,3 +1343,132 @@ SDK Build Tools 36.0.0 commands `apksigner.bat verify --verbose --print-certs`, 
 The exact staged ZIPs were separately extracted and launched with isolated LOCALAPPDATA, APPDATA, TEMP and TMP settings. `python -X utf8 build/rc92/smoke_frozen.py Portable` and the corresponding `Fallback` invocation passed in both runs. The initial screen-coordinate capture did not show the target application, so it was discarded and the probe repeated with direct target-window capture and fresh extractions. The Portable child window and Fallback main window both displayed the 1280 × 850 Dashboard, application banner and icons, empty counters and Version 2.0.0 footer. Each isolated database reported schema 14, no copies and SQLite integrity ok, each created its portable configuration/backups paths, and each closed normally with exit 0. The Portable window belonged to child PID 36888 under parent 1416 in the final run, demonstrating process-tree-aware observation. The final captures are retained in the ignored smoke-recheck directories. No production data was opened or changed.
 
 **Disposition:** ready for release candidate validation. All four candidate files are staged, independently verified and remain unchanged following final hashing. Exact package upgrade/recovery, physical display scaling and comprehensive Android device acceptance remain pending; Issue #22 remains open for positive native update verification after a later stable release. No release tag, publication, commit, push, device installation, schema or Android functionality change was performed.
+
+## Pre-release performance correction — December 27, 2026
+
+**Baseline:** clean `main` at `c655ab74e8279a399308250c9ca6da9c63e423d7`. [Hosted CI run 20](https://github.com/hectordoesgorug/BookLedger/actions/runs/52040046662) independently confirmed successful on that revision. The corrected source is under local review. Both measurement runs use the existing pinned source environment, Python 3.14.6 x64, Tcl/Tk 8.6.15, ttkbootstrap 2.2.3 and Pillow 12.3.0 on Windows 11 Home build 26300, Intel Core i5-10300H (4 cores, 8 logical processors), 16 GiB installed RAM (approximately 6.0 GiB available at initial inspection). The client was 1280 × 850 at 96 physical DPI, Dark appearance, Teal accent and expanded sidebar except for the explicitly collapsed scrolling run.
+
+The original isolated demo contains 50 physical copies, 42 bibliographic records, 12 sales and 50 synthetic JPEG covers (1000 × 1500 pixels, 100,470–156,909 bytes). Read-only SQLite inspection and all 50 photo SHA-256 comparisons verified identical library content in the benchmark fixture and original. The ignored `build/performance92P/` directory contains fixture snapshots, instrumentation, raw JSON, logs and native screenshots. Each run receives a separate copy with isolated application/profile paths, disabled metadata sources and a mocked mobile connection service; no external-device/provider timings were included. The original demo and real library were outside the mutation tests.
+
+### Reproduction and profiling
+
+The supplied 61.77-second, 1280 × 880 screen recording showed repeated cover strips around 9.9 seconds, duplicated card text around 10.1 seconds and a normal frame shortly thereafter. It also showed an empty Catalog during a refresh. Independent direct Windows input and screen captures without recording software reproduced delayed repaint after scrollbar thumb movement. The exact repeated cover/text strips were absent in sampled native frames. The recording does not establish whether the strips originate in the application or capture/compositor path.
+
+The baseline profiled one 50-card refresh at 2,786 ms. The following costs are inclusive and overlap where the same call invokes another timed operation.
+
+| Catalog cost | Calls | Inclusive ms |
+| --- | ---: | ---: |
+| Retrieval and duplicate-copy numbering | 1 | 1.78 |
+| Complete thumbnail processing | 50 | 1,378.46 |
+| Pillow open | 50 | 16.07 |
+| Decode/load | 100 | 601.95 |
+| RGB conversion | 50 | 680.55 |
+| Fit/crop/resize | 50 | 646.49 |
+| Status overlay | 50 | 3.97 |
+| Tk image creation (covers and badges) | 100 | 17.18 |
+| Card/child widget construction | 570 | 227.02 |
+| Font measurements | 416 | 10.53 |
+| Rounded badges | 50 | 30.10 |
+| Card build including thumbnail processing | 1 | 1,698.19 |
+| Rendering including removal/rebuild | 1 | 1,996.12 |
+| Tk idle/geometry work | 3 | 734.91 |
+| Grid placement | 1 | 0.35 |
+
+The render time outside card building was approximately 298 ms, including old-card destruction. The baseline Settings transition/all-tab profile separately measured workspace destruction at 326 ms. The thumbnail cache addresses the dominant repeated CPU cost, and unchanged sorted results reuse card/image objects. At the corrected full-refresh profile, the identical visible results required only database retrieval and fingerprint checks. No cover decode or widget reconstruction occurred.
+
+Baseline Settings construction profile (all six tabs, initial navigation and selection): Mobile App Setup 24.98 ms, Metadata Sources 36.78 ms, API Management 15.67 ms, Storage and Backup 11.30 ms, Poster Setup 16.00 ms, Preferences 118.95 ms. Preferences performed 25 genre/format assignment queries and 8 location assignment queries totaling 18.58 ms. All-tab profiling measured 466 widget constructions (182.77 ms) and 2,524.67 ms inclusive Tk idle/geometry time. Mobile status presentation used the fixture service. Poster initialization used local fixtures. The substantial aggregate geometry/rendering cost justified first-selection construction, while the assignment-count queries, poster builder and mobile builder did not establish a separate optimization requirement.
+
+During profiled scrolling, 84 baseline wheel dispatches took 2.37 ms inclusive, 35 canvas configure calls took 0.84 ms, and no grid layouts fired. The same run spent 845.43 ms in 88 Tk idle/geometry calls. The corrected run removed the redundant scroll-region configure calls. The remaining latency occurs primarily during Tk event and idle processing, with embedded child-window movement and repaint the leading suspected cost. These measurements cannot partition child-window rendering from Windows composition. Wheel dispatch, database retrieval and repeated grid placement were ruled out as dominant costs for this fixture. The precise cause of recording strips remains unestablished.
+
+### Measurements
+
+The benchmark times each action through Tk idle and event processing, then checks mapped Catalog results or the selected Settings tab. It measures elapsed wall time and process CPU time, including synchronous UI-thread work, using the same pinned source execution environment before and after correction. It runs 20 Dashboard → Catalog → Settings → Dashboard cycles, four Inventory → Catalog cycles, five sort/filter/search cycles, one first/repeat visit per sub-tab and native-canvas scroll operation sequences in both sidebar configurations. CPU time is process CPU milliseconds, not whole-system CPU utilization. Wall time is an estimate of synchronous user-visible stalls, not a frame-level paint trace. A separate direct screen probe uses physical cursor positioning and native wheel/drag messages verified against the benchmark process window.
+
+The first Catalog visit can reuse the five recent Dashboard thumbnail pixels. Cold cover decoding still contributes to its remaining latency. First selection of deferred Settings tabs can be slower because each tab now performs its own construction, while visits that never select a tab avoid this cost entirely.
+
+The table compares `baseline/measurements.json` with the identical 20-cycle protocol repeated on the final corrected source in `corrected-final/measurements.json`. The earlier `corrected/` run is also retained as evidence. Each first/repeat tab selection is a single observation. Mobile App Setup's first selection is included in Settings entry.
+
+| Operation | n | Baseline median / max ms | Corrected median / max ms | Median change | Median CPU ms, baseline / corrected |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Catalog first entry | 1 | 2918.2 / 2918.2 | 2596.6 / 2596.6 | −11.0% | 2625.0 / 2281.2 |
+| Catalog repeated entry | 20 | 2724.3 / 3249.8 | 1360.7 / 2173.1 | −50.1% | 2375.0 / 1109.4 |
+| Inventory to Catalog | 4 | 2544.5 / 2832.0 | 1295.6 / 1304.9 | −49.1% | 2234.4 / 1046.9 |
+| Catalog to Settings first | 1 | 2078.5 / 2078.5 | 979.7 / 979.7 | −52.9% | 1578.1 / 796.9 |
+| Catalog to Settings repeated | 20 | 1831.6 / 2009.2 | 1028.7 / 1188.1 | −43.8% | 1539.1 / 843.8 |
+| Settings to Dashboard | 21 | 975.4 / 1214.4 | 713.7 / 1163.6 | −26.8% | 843.8 / 656.2 |
+| Inventory entry | 4 | 966.3 / 1002.7 | 980.3 / 1187.2 | +1.5% | 773.4 / 796.9 |
+| Catalog sort | 5 | 2736.1 / 2939.3 | 197.4 / 203.0 | −92.8% | 2343.8 / 187.5 |
+| Catalog filter | 5 | 674.5 / 925.0 | 487.8 / 512.2 | −27.7% | 468.8 / 343.8 |
+| Catalog filter clear | 5 | 2398.0 / 2863.2 | 1023.7 / 1038.2 | −57.3% | 2125.0 / 796.9 |
+| Catalog search | 5 | 476.3 / 893.8 | 410.6 / 537.2 | −13.8% | 296.9 / 250.0 |
+| Catalog search clear | 5 | 2426.3 / 2852.5 | 1026.4 / 1091.9 | −57.7% | 2140.6 / 812.5 |
+| Metadata Sources first | 1 | 507.8 / 507.8 | 608.1 / 608.1 | +19.7% | 468.8 / 468.8 |
+| API Management first | 1 | 414.3 / 414.3 | 536.0 / 536.0 | +29.4% | 359.4 / 500.0 |
+| Storage and Backup first | 1 | 302.9 / 302.9 | 238.8 / 238.8 | −21.1% | 296.9 / 234.4 |
+| Poster Setup first | 1 | 486.8 / 486.8 | 602.0 / 602.0 | +23.7% | 281.2 / 578.1 |
+| Preferences first | 1 | 572.7 / 572.7 | 745.3 / 745.3 | +30.1% | 515.6 / 687.5 |
+| Mobile App Setup repeat | 1 | 169.0 / 169.0 | 191.4 / 191.4 | +13.3% | 156.2 / 156.2 |
+| Metadata Sources repeat | 1 | 207.7 / 207.7 | 189.6 / 189.6 | −8.7% | 187.5 / 187.5 |
+| API Management repeat | 1 | 169.6 / 169.6 | 148.9 / 148.9 | −12.2% | 156.2 / 140.6 |
+| Storage and Backup repeat | 1 | 160.0 / 160.0 | 125.5 / 125.5 | −21.5% | 125.0 / 125.0 |
+| Poster Setup repeat | 1 | 198.1 / 198.1 | 144.0 / 144.0 | −27.3% | 187.5 / 125.0 |
+| Preferences repeat | 1 | 398.3 / 398.3 | 366.0 / 366.0 | −8.1% | 312.5 / 281.2 |
+| Expanded wheel | 24 | 43.8 / 57.6 | 44.3 / 58.3 | +1.0% | 46.9 / 46.9 |
+| Expanded scrollbar position | 13 | 75.6 / 95.0 | 73.6 / 89.5 | −2.6% | 62.5 / 78.1 |
+| Expanded wheel burst (net zero) | 5 | 13.2 / 13.9 | 12.8 / 13.5 | −3.0% | 15.6 / 15.6 |
+| Collapsed wheel | 24 | 48.8 / 69.2 | 45.4 / 62.5 | −7.0% | 46.9 / 46.9 |
+| Collapsed scrollbar position | 13 | 71.2 / 91.7 | 73.2 / 85.3 | +2.7% | 78.1 / 62.5 |
+| Collapsed wheel burst (net zero) | 5 | 11.7 / 12.3 | 13.1 / 14.0 | +12.0% | 15.6 / 15.6 |
+
+Identical-result profile wall time fell from 2,786.30 to 4.08 ms. Settings selection of all six tabs in one visit, including the navigation, took 3,966.90 vs 3,662.13 ms. Profiled scroll sequence wall time was 2,039.90 vs 1,977.17 ms. The baseline/corrected wheel-dispatch inclusive totals were 2.37/3.82 ms and Tk idle/geometry totals were 845.43/784.45 ms in the respective scrolling profiles. The broader scrolling gain is limited. Inventory timings remain comparable with the baseline, with only four samples.
+
+### Native verification and resource stability
+
+The direct screen probe used slow and fast wheel input, direction reversals, both full-collection endpoints and seven scrollbar thumb positions. Baseline first single wheel input took 44.4 ms, compared with 43.1 ms in the first corrected run and 59.0 ms in the final corrected run. Baseline and final corrected 9–15 event bursts through the full collection took 51.5–93.9 ms and 52.5–94.5 ms respectively. All sampled wheel screenshots showed settled content. Seven of seven baseline drag captures and six of seven drag captures in each corrected run changed after the next Tk event pump. The before/settled screenshots showed a prior complete viewport followed by the expected current viewport. No sampled screenshot showed repeated strips, overlapping cards or unexpected blank sections. The delay remains reproducible. The initial native baseline probe was restarted after its harness's fixed wheel count was insufficient to reach the collection end; the completed retry used bounded repeated bursts to verify both endpoints.
+
+The corrected native run also exercised sort and filter scrolling, resize, collapsed sidebar, light/Blue and dark/Teal appearance followed by returning to Catalog, Inventory's 50 rows, cover replacement, Sold transition, Trash removal and LIFO restore. Copy IDs, result counts, the restored Sold indicator and restored thumbnail pixels were verified in the disposable fixture. Zero Tk callback errors were recorded. Native captures and timing data are in `build/performance92P/baseline-retry-native/`, `build/performance92P/corrected-native/` and `build/performance92P/corrected-final-native/`. Physical high-DPI, other Windows systems, live paired hardware and larger collections remain unverified.
+
+All 15 matching 1280 × 850 settled baseline/final-corrected window captures were pixel-identical, including the first Catalog view and seven scrollbar positions in each sidebar configuration. This verifies the observed Catalog visual design and settled scroll positions at the tested appearance and resolution.
+
+The corrected thumbnail cache holds Pillow pixels, bounded at 64 entries, with 50 entries after warm-up on this library. Catalog destroys its own Tk images and card handles when leaving the page. Settings starts with one scroll registration and only the Mobile App Setup tab's contents; selecting remaining tabs creates their contents once per visit. The benchmark detected accumulating references to destroyed Catalog action buttons before correction and bounded page-scoped references afterward. Tk/process memory can fluctuate after page destruction and allocator reuse.
+
+| Resource snapshot | Workspace widgets | Card refs / live cards / cover refs | Tk images | Scroll regions / pending callbacks | Action button refs | Working set MiB | Cache entries |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Baseline Catalog cycle 1 | 589 | 50 / 50 / 50 | 255 | 1 / 1 | 4 | 93.71 | 0 |
+| Baseline Catalog cycle 10 | 589 | 50 / 50 / 50 | 270 | 1 / 1 | 22 | 94.65 | 0 |
+| Baseline Catalog cycle 20 | 589 | 50 / 50 / 50 | 290 | 1 / 1 | 42 | 95.77 | 0 |
+| Baseline Settings cycle 20 | 467 | 50 / 0 / 50 | 245 | 9 / 3 | 42 | 90.54 | 0 |
+| Baseline Dashboard cycle 20 | 103 | 50 / 0 / 50 | 255 | 1 / 1 | 43 | 94.07 | 0 |
+| Baseline final Catalog | 589 | 50 / 50 / 50 | 260 | 1 / 1 | 56 | 96.66 | 0 |
+| Corrected Catalog cycle 1 | 589 | 50 / 50 / 50 | 250 | 1 / 1 | 1 | 102.25 | 50 |
+| Corrected Catalog cycle 10 | 589 | 50 / 50 / 50 | 250 | 1 / 1 | 1 | 102.59 | 50 |
+| Corrected Catalog cycle 20 | 589 | 50 / 50 / 50 | 250 | 1 / 1 | 1 | 102.61 | 50 |
+| Corrected Settings cycle 20 | 50 | 0 / 0 / 0 | 155 | 1 / 2 | 0 | 88.60 | 50 |
+| Corrected Dashboard cycle 20 | 103 | 0 / 0 / 0 | 165 | 1 / 1 | 1 | 89.86 | 50 |
+| Corrected final Catalog | 589 | 50 / 50 / 50 | 255 | 1 / 1 | 1 | 102.95 | 50 |
+
+The corrected final Catalog working set is 6.29 MiB higher (+6.5%), and warm Catalog working set changes by only 0.36 MiB between cycles 1 and 20. The additional decoded RGB data accounts for bounded cache warm-up. Repeated cycles retained the same 50 live cards, 250 Tk images and one region, callback and action-button reference while Catalog was visible. Destruction released all Catalog card and cover refs in Settings and Dashboard. Full resource samples are retained in each benchmark JSON.
+
+### Automated regression
+
+Commands ran from the repository root with `build/ci78-venv/Scripts/python.exe` and `PYTHONPATH=src`.
+
+| Check | Actual result |
+| --- | --- |
+| `python -m pytest -q -ra --tb=short tests/test_app_callbacks.py tests/test_main_pages.py tests/test_provider_diagnostic.py tests/test_scrolling.py` (initial correction) | 149 passed, 2 skipped, 0 failed |
+| `python -m pytest -q -ra --tb=short -o junit_logging=system-out --junitxml=build/performance92P/desktop.xml` (initial correction) | 765 passed, 2 skipped, 0 failed |
+| `python -m pytest -q -ra --tb=short -o junit_logging=system-out --junitxml=build/performance92P/desktop-final.xml` (final source) | **766 passed, 1 skipped, 0 failed**, 25 warnings; 137.62 s |
+| Fresh-process final skipped case rerun | 1 passed, 0 skipped, 0 failed |
+| `python -m compileall -q src tests` | Passed |
+| `python -m pip check` | No broken requirements |
+| `git diff --check` | Passed |
+
+Final skip: the existing minimum-size sidebar geometry parameter `1000x650+0+0-1.3333333333333333-bootstrap-light` reported intermittent Tcl initialization failure (unable to read `init.tcl`). It passed individually in a fresh process. Warnings include existing ttkbootstrap legacy theme and window argument deprecations. The final full suite covers the new cache reuse, bounds, replacement and status/dimension invalidation, failed-decode retry, card reuse and copy-specific context-menu targeting, lazy Settings initialization, unsaved-edit and refresh semantics, status trace destruction, responsive Catalog geometry, native controls, appearance preferences, mobile setup navigation, Dashboard, Inventory and existing scrolling behavior. Source-native simulated DPI checks do not constitute physical high-DPI acceptance.
+
+The CI workflow, dependency declarations and lock/pin files were inspected and have no diff. The mandatory desktop pytest invocation and pinned dependency consistency were exercised locally. A separate YAML syntax/lint tool was unavailable in the environment, and no dependency was installed for this check. Hosted CI #20 covers the baseline only. The corrected source requires its own hosted run after owner-authorized integration.
+
+### Release disposition
+
+All three rc1 payload hashes and the manifest hash were independently recalculated and matched the [candidate report](docs/RELEASE_CANDIDATE_v2.0.0-rc1.md#exact-staged-assets). The original demo's 50 photo digests and copy, book and sale rows match the fixture snapshot. rc1 remains historical because the intended source has changed. No candidate was rebuilt.
+
+The result is **partially resolved**. Measured navigation and Catalog refresh improvements address repeated decoding, unnecessary card rebuilds and eager hidden-tab construction. Native scrollbar drag repaint remains delayed and scroll timing is essentially unchanged. The 50-copy fixture does not establish performance at larger sizes. Further changes to how the embedded card hierarchy is mapped/rendered require owner review, with Issue #11 remaining open. The corrected source needs owner acceptance and hosted CI before separately authorized replacement packaging, exact-package validation and publication.

@@ -1,6 +1,6 @@
 # BookLedger v2.0.0 release-readiness checklist
 
-**Current status (2026-12-27): READY FOR RELEASE CANDIDATE VALIDATION. Both blocker corrections passed hosted CI 19. Coordinated local candidate assets have been built, staged, verified and smoke-tested. Physical acceptance and publication remain pending.**
+**Current status (2026-12-27): PERFORMANCE CORRECTION UNDER REVIEW. Source performance acceptance is partial. The existing rc1 packages are historical. Owner review, hosted CI and replacement candidate authorization are pending.**
 
 **Original audit status (2026-12-27): NOT READY — BLOCKERS REQUIRED RESOLUTION.**
 
@@ -68,12 +68,12 @@ Prior visual evidence includes 62 native screenshots at 96 DPI and simulated Tk 
 
 ## 4. Release candidate prerequisites and validation
 
-The following checks apply to candidate preparation and subsequent physical acceptance:
+The completed packaging checks below record the historical rc1 checkpoint. Repeat the applicable package verification against the separately authorized replacement candidate.
 
 - [x] **Version identity:** desktop and Android version name `2.0.0`, canonical version assertions and actual package metadata verified. Android code `4` is greater than the owner-confirmed highest distributed code `3`. Application ID remains `com.bookledger.mobile`.
 - [x] **Windows toolchain:** build through the existing one-file and one-folder PyInstaller specs and portable-distribution preparation script using the existing isolated environment matching all eleven Windows pins. Tk/ttkbootstrap, application assets, required package licenses and replaceable Zeroconf verified.
 - [x] **Windows packaging and smoke:** exact Portable and Fallback ZIPs passed archive validation, clean extraction, visible Dashboard launch, version presentation, isolated writable paths, media/resource checks and normal closure.
-- [ ] **Windows full candidate acceptance:** cataloging, poster, data upgrade and recovery, update instructions, input/visual behavior, and physical display scaling on the exact staged packages.
+- [ ] **Windows full candidate acceptance:** cataloging, poster, data upgrade and recovery, update instructions, input/visual behavior, and physical display scaling on the exact accepted replacement packages.
 - [x] **Android exact candidate:** production signing certificate matches independently verified v1.2.0. Application ID, version code 4, SDKs, ABIs, release flags, permissions, generated notices and Flutter-engine license verified. APK CRC and 16 KiB alignment passed.
 - [ ] **Physical Android validation:** install only on a separately authorized test device, preserving existing sign-compatible installation data. Test QR/manual pairing, authenticated reconnect, single/bulk/no-ISBN captures, camera/scanner, correct acknowledgments, retry/interruption, settings and secure pairing continuity. Android capture queues remain session-only.
 - [ ] **Data upgrade:** after the blocker corrections, perform exact frozen-package startup and recovery against a disposable v1.2.0 library containing Trash and backup archives, verifying media, settings, IDs, sales and relationships. Retain the pre-upgrade recovery archive.
@@ -100,7 +100,7 @@ The following open issues were verified on GitHub.
 | [#4 Optional photo background removal](https://github.com/hectordoesgorug/BookLedger/issues/4) | NON-BLOCKING | Deferred |
 | [#9 Desktop batch metadata](https://github.com/hectordoesgorug/BookLedger/issues/9) | NON-BLOCKING | Deferred; mobile batch capture is implemented |
 | [#10 Backup merge](https://github.com/hectordoesgorug/BookLedger/issues/10) | NON-BLOCKING | Deferred; restore replaces the library |
-| [#11 Catalog rendering performance](https://github.com/hectordoesgorug/BookLedger/issues/11) | NON-BLOCKING | Deferred profiling and broader collection scaling |
+| [#11 Catalog rendering performance](https://github.com/hectordoesgorug/BookLedger/issues/11) | OPEN — PERFORMANCE REVIEW | 50-copy navigation and refresh improvements measured. Native drag repaint delay remains reproducible. Broader collection scaling remains unvalidated. |
 | [#14 AI-assisted metadata fallback](https://github.com/hectordoesgorug/BookLedger/issues/14) | NON-BLOCKING | Deferred research |
 | [#18 Multiple copy photos and issue details](https://github.com/hectordoesgorug/BookLedger/issues/18) | NON-BLOCKING | Deferred data-model and workflow decision |
 | [#20 SRP sourcing](https://github.com/hectordoesgorug/BookLedger/issues/20) | NON-BLOCKING | Currency support shipped; automated physical-edition SRP sourcing remains unresolved |
@@ -109,4 +109,9 @@ The following open issues were verified on GitHub.
 
 ## Decision
 
-Both blocker corrections passed local regression and hosted CI 19. Coordinated release candidate preparation and smoke tests passed. Proceed to frozen-package and physical acceptance of the exact staged bytes after review. Publication approval remains pending.
+Both original blocker corrections passed local regression and hosted CI 19. Coordinated rc1 preparation and smoke tests passed before the pre-release performance corrections.
+
+- [ ] Review the 50-copy performance results and outstanding native scrollbar repaint delay in [TEST_REPORT.md](../TEST_REPORT.md).
+- [ ] Accept the corrected source and establish passing hosted CI.
+- [ ] Separately authorize a replacement candidate containing the accepted source. Preserve all four rc1 files and their recorded hashes.
+- [ ] Complete frozen-package and physical acceptance on the exact replacement assets before publication approval.

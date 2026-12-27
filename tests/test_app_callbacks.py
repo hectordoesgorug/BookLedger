@@ -867,6 +867,33 @@ def test_catalog_thumbnail_indicator_follows_physical_copy_status():
     assert BookLedgerApp._catalog_thumbnail_indicator("Sold") == "sold"
 
 
+def test_thumbnail_cache_reuses_pixels_and_tracks_visual_inputs(tmp_path):
+    subject = SimpleNamespace(_load_catalog_thumbnail=BookLedgerApp._load_catalog_thumbnail)
+    path = tmp_path / "cover.png"
+    Image.new("RGB", (20, 30), "red").save(path)
+    def thumbnail(status="Available", size=(16, 24)):
+        return BookLedgerApp._cached_catalog_thumbnail(subject, path, status, size)
+
+    original = thumbnail()
+    assert thumbnail("Listed") is thumbnail("Not for Sale") is original
+    assert thumbnail("Sold").getpixel((0, 0)) != original.getpixel((0, 0))
+    assert thumbnail("Available", (32, 48)).size == (32, 48)
+    Image.new("RGB", (32, 48), "blue").save(path)
+    replacement = thumbnail()
+    assert replacement.getpixel((0, 0)) == (0, 0, 255)
+    assert len(subject._catalog_thumbnail_cache) == 1
+    path.unlink()
+    with pytest.raises(OSError):
+        thumbnail()
+    assert not subject._catalog_thumbnail_cache
+    Image.new("RGB", (22, 33), "green").save(path)
+    assert thumbnail().getpixel((0, 0)) == (0, 128, 0)
+    for width in range(1, 70):
+        thumbnail(size=(width, width * 2))
+    assert len(subject._catalog_thumbnail_cache) == 64
+    assert all(key[2] != (16, 24) or key[3] for key in subject._catalog_thumbnail_cache)
+
+
 def test_catalog_grid_reflows_fixed_width_cards_when_width_changes():
     class Cards:
         def __init__(self):
@@ -1164,6 +1191,35 @@ def test_catalog_card_shows_identity_hierarchy_and_no_price(dpi, tmp_path, resiz
         for item in subject._catalog_card_widgets:
             item.winfo_children()[0].winfo_children()[0].event_generate("<Button-3>")
         assert opened == [7, 8]
+        images = subject._catalog_images
+        BookLedgerApp._render_catalog_cards(subject, [long_row, row])
+        BookLedgerApp._layout_catalog_cards(subject, width_available)
+        root.update_idletasks()
+        assert subject._catalog_card_widgets == [long_card, card]
+        assert subject._catalog_images is images
+        for item in subject._catalog_card_widgets:
+            item.winfo_children()[0].winfo_children()[0].event_generate("<Button-3>")
+        assert opened == [7, 8, 8, 7]
+        BookLedgerApp._render_catalog_cards(subject, [{**long_row, "status": "Sold"}, row])
+        BookLedgerApp._layout_catalog_cards(subject, width_available)
+        root.update_idletasks()
+        assert not long_card.winfo_exists()
+        assert "SOLD" in [
+            child.cget("text")
+            for child in subject._catalog_card_widgets[0].winfo_children()[0].winfo_children()
+        ]
+        Image.new("RGB", (400, 600), "green").save(tmp_path / "retry.png")
+        retry_row = {**long_row, "photo_path": "retry.png"}
+
+        def fail_decode(*_args):
+            raise OSError("Temporary file access failure")
+
+        subject._load_catalog_thumbnail = fail_decode
+        BookLedgerApp._render_catalog_cards(subject, [retry_row])
+        assert not subject._catalog_images
+        subject._load_catalog_thumbnail = BookLedgerApp._load_catalog_thumbnail
+        BookLedgerApp._render_catalog_cards(subject, [retry_row])
+        assert len(subject._catalog_images) == 1
     finally:
         root.tk.call("tk", "scaling", original_scaling)
         root.destroy()

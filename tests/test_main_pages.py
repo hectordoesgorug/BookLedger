@@ -131,7 +131,6 @@ def test_main_pages_at_constrained_size(tmp_path, monkeypatch, resize_window):
             exported.reset_mock()
             activity = mobile.activity_text
             assert activity.cget("background") == app._surface
-            assert app._provider_test_panel._status_theme == theme
             for i in range(6):
                 notebook.select(i)
                 app.update()
@@ -147,6 +146,7 @@ def test_main_pages_at_constrained_size(tmp_path, monkeypatch, resize_window):
                     [w.winfo_reqwidth() for w in body.winfo_children()]
                 )
                 if i == 1:
+                    assert app._provider_test_panel._status_theme == theme
                     explanations = [w for w in _descendants(tab) if isinstance(w, ttk.Label)
                                     and str(w.cget("text")).startswith(("Enabled sources are", "Test one provider"))]
                     assert len(explanations) == 2

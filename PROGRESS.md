@@ -1,12 +1,22 @@
 # Development and release status
 
+## v2.0.0 development — pre-release performance correction
+
+The 50-copy synthetic demo exposed substantial repeated thumbnail processing, card construction, eager Settings initialization, and delayed native Catalog scrollbar repaint. The source now caches bounded thumbnail pixels, reorders unchanged cards in place, constructs Settings tabs on demand, suppresses redundant Catalog scroll-region updates, and releases page-scoped references and status traces. Detailed timing and regression evidence are recorded in [TEST_REPORT.md](TEST_REPORT.md).
+
+Performance acceptance is partial. In 20 matched navigation cycles, median repeated Catalog entry fell from 2,724 to 1,361 ms and repeated Settings entry from 1,832 to 1,029 ms. Median Catalog sorting fell from 2,736 to 197 ms over five trials. Native scrollbar dragging still sometimes shows the previous viewport until the next event pump. The recording's repeated image/text strips were not reproduced in direct screen captures. Issue #11 remains open for broader Catalog scaling and repaint investigation.
+
+Final pinned desktop regression passed 766 tests with one intermittent Tk initialization skip, which passed individually. The 15 matching baseline and corrected settled Catalog captures were pixel-identical at 96 DPI.
+
+The v2.0.0-rc1 packages are preserved as historical evidence. The corrected source requires owner review, hosted CI and a separately authorized replacement candidate before exact-package validation and release. v1.2.0 remains the latest published stable release.
+
 ## v2.0.0 release candidate — December 27, 2026
 
-**Ready for release-candidate validation.** The desktop version is 2.0.0, Android version is 2.0.0+4, and database schema remains 14. All four candidate assets are staged locally under `dist/v2.0.0-rc1/` with verified SHA-256 values. The published v1.2.0 signing certificate matches the signed candidate. Fresh extraction of both exact Windows packages displayed the redesigned Dashboard and version 2.0.0, initialized an empty schema-14 library and closed normally.
+**Historical candidate checkpoint.** The desktop version is 2.0.0, Android version is 2.0.0+4, and database schema remains 14. All four candidate assets are staged locally under `dist/v2.0.0-rc1/` with verified SHA-256 values. The published v1.2.0 signing certificate matches the signed candidate. Fresh extraction of both exact Windows packages displayed the redesigned Dashboard and version 2.0.0, initialized an empty schema-14 library and closed normally.
 
 Full pinned desktop regression: 764 passed, 2 skipped, 0 failed. Both skipped geometry cases passed individually. Provider diagnostics: 38 passed. Flutter: 169 passed, 21 existing analyzer infos, zero formatting changes. The [candidate report](docs/RELEASE_CANDIDATE_v2.0.0-rc1.md) records exact asset identities, toolchains and verification limits. [Draft release notes](docs/RELEASE_NOTES_v2.0.0.md) distinguish the desktop changes and the unchanged companion functionality.
 
-The exact staged candidate bytes await physical and frozen-package acceptance. v1.2.0 remains the latest published stable release. Issue #22 remains open for the positive native update after publication of a later eligible stable release.
+Physical and frozen-package acceptance is pending for the intended replacement candidate. Issue #22 remains open for the positive native update after publication of a later eligible stable release.
 
 ## v2.0.0 development — Release-blocking corrections
 

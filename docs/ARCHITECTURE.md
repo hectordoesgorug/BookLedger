@@ -42,6 +42,10 @@ Schema v4 includes `trash_entries` and `storage_operations`. Trash metadata refe
 
 Catalog renders `Title: Subtitle` only when the combined string is shorter than 60 characters; otherwise it renders the main Title. Catalog search matches Subtitle, while Catalog sorting remains based on main Title. Inventory always renders the combined string when Subtitle is present. Book Details shows the fields separately, and the poster `Title` field continues to use main Title only.
 
+Catalog and Dashboard share an in-process, 64-entry least-recently-used cache of decoded and cropped Pillow thumbnails. The key includes the absolute photo path, file identity and revision (inode, size and nanosecond timestamps), requested dimensions, and Sold image treatment. File revisions invalidate old entries for that path, and unavailable files are retried. Tk images belong to the currently constructed cards. A Catalog refresh with identical row data, photo revisions and dimensions retains its cards and only repositions them when the sort order changes. Page destruction releases card/image and action-button references and cancels any pending grid reflow. The Catalog canvas updates its scroll region and embedded-frame width when their values change.
+
+Settings constructs the six notebook tabs and initializes Mobile App Setup on entry. Each other tab constructs its controls on first selection and retains them for the current Settings visit, so unsaved edits survive tab changes. Refresh or navigation destroys the page. Status-label traces are removed on destruction, provider credential test results update the originating status variable only while it is current, and the mobile and provider panels retain their existing destruction cleanup. See [TEST_REPORT.md](../TEST_REPORT.md) for the measured 50-copy performance results and native repaint limitation.
+
 No-ISBN duplicate detection continues to compare exact main Title and Author. A legacy record that stored subtitle text inside Title may not match a newly separated Title and Subtitle automatically.
 
 ## Portable storage and migration

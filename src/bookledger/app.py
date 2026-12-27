@@ -1,5 +1,6 @@
 from __future__ import annotations
 import csv
+from collections import OrderedDict
 import logging
 from logging.handlers import RotatingFileHandler
 import os
@@ -71,6 +72,7 @@ from bookledger.ui.status_colors import ERROR_COLOR, INVENTORY_STATUS_COLORS, NE
 CATALOG_CARD_WIDTH = 190
 CATALOG_CARD_GAP = 12
 CATALOG_PREVIEW_SIZE = (166, 249)
+CATALOG_THUMBNAIL_CACHE_LIMIT = 64
 NAVIGATION_ITEMS = (
     ("Dashboard", "icon-dashboard.svg", "⌂"),
     ("Catalog", "icon-catalog.svg", "▤"),
@@ -800,7 +802,8 @@ class BookLedgerApp(_WindowBase):
                 color = status_color_for_theme(color, self.theme_style.theme_use())
             label.configure(foreground=color)
 
-        variable.trace_add("write", update_color)
+        trace_id = variable.trace_add("write", update_color)
+        label.bind("<Destroy>", lambda _event: variable.trace_remove("write", trace_id), add="+")
         label.bind("<<ThemeChanged>>", update_color, add="+")
         update_color()
 
@@ -990,6 +993,30 @@ class BookLedgerApp(_WindowBase):
         self._sales_strike_overlays = []
         for child in self.workspace.winfo_children():
             child.destroy()
+        self._catalog_card_widgets = []
+        self._catalog_images = []
+        self._catalog_rendered_rows = {}
+        self._catalog_rendered_order = []
+        self._catalog_action_buttons = []
+        self._catalog_action_states = {}
+        self.catalog_canvas = self.catalog_cards = self._catalog_window = None
+        self.settings_notebook = None
+        self._provider_test_panel = None
+        self._mobile_app_setup_panel = None
+        self.poster_designer = None
+        self._value_list_editors = {}
+        self._provider_rows = {}
+        self._provider_variables = {}
+        self._provider_config_status = self._provider_config_status_label = None
+        self._api_credential_vars = {}
+        self._api_credential_entries = {}
+        self._api_credential_status = {}
+        self.google_books_api_status = None
+        self.google_books_api_status_label = self.google_books_key_entry = None
+        self.google_books_key_var = self.google_books_show_var = None
+        self.logging_status_var = self.logging_status_label = None
+        self.logging_var = self.view_log_button = self.clear_log_button = None
+        self.currency_selector = self.shop_url_entry = None
 
     def show_page(self, name):
         if name == "Sales":
@@ -1289,8 +1316,20 @@ class BookLedgerApp(_WindowBase):
         wheel_router = getattr(self, "_mousewheel_router", None)
         if wheel_router is not None:
             wheel_router.register(canvas, parent)
-        cards.bind("<Configure>", lambda _event: canvas.configure(scrollregion=canvas.bbox("all")))
+        scrollregion = None
+
+        def update_scrollregion(_event):
+            nonlocal scrollregion
+            bounds = canvas.bbox("all")
+            if bounds != scrollregion:
+                canvas.configure(scrollregion=bounds)
+                scrollregion = bounds
+
+        cards.bind("<Configure>", update_scrollregion)
         self._catalog_card_widgets = []
+        self._catalog_rendered_rows = {}
+        self._catalog_rendered_order = []
+        self._catalog_content_width = None
         self._catalog_grid_columns = 0
         self._catalog_layout_after_id = None
         self._catalog_pending_layout = None
@@ -1337,8 +1376,10 @@ class BookLedgerApp(_WindowBase):
         content_width = max(max(available_width, 1), columns * cell_width)
         canvas = getattr(self, "catalog_canvas", None)
         window = getattr(self, "_catalog_window", None)
-        if canvas is not None and window is not None:
+        if (canvas is not None and window is not None
+                and content_width != getattr(self, "_catalog_content_width", None)):
             canvas.itemconfigure(window, width=content_width)
+            self._catalog_content_width = content_width
         prior_columns = self._catalog_grid_columns
         if columns == prior_columns:
             return
@@ -1349,14 +1390,37 @@ class BookLedgerApp(_WindowBase):
             card.grid(row=index // columns, column=index % columns, sticky="nw", padx=gap // 2, pady=gap // 2)
 
     def _render_catalog_cards(self, rows):
+        sizes = BookLedgerApp._catalog_dimensions(self.catalog_canvas.winfo_fpixels("1i"))
+        order = [row["copy_id"] for row in rows]
+        fingerprints = {
+            row["copy_id"]: (dict(row), BookLedgerApp._catalog_photo_revision(
+                BookLedgerApp._catalog_photo_path(self, row)
+            ))
+            for row in rows
+        }
+        if (sizes == getattr(self, "_catalog_sizes", None)
+                and fingerprints == getattr(self, "_catalog_rendered_rows", None)):
+            if order != self._catalog_rendered_order:
+                cards = dict(zip(self._catalog_rendered_order, self._catalog_card_widgets))
+                self._catalog_card_widgets = [cards[copy_id] for copy_id in order]
+                self._catalog_rendered_order = order
+                self._catalog_grid_columns = 0
+                self._queue_catalog_layout(self.catalog_canvas)
+            return
         for child in self.catalog_cards.winfo_children():
             child.destroy()
         self._catalog_card_widgets = []
         self._catalog_grid_columns = 0
-        self._catalog_sizes = BookLedgerApp._catalog_dimensions(self.catalog_canvas.winfo_fpixels("1i"))
+        self._catalog_sizes = sizes
         self._catalog_card_widgets, self._catalog_images = self._build_copy_cards(
             self.catalog_cards, rows, self._catalog_sizes
         )
+        expected_images = sum(revision is not None for _, revision in fingerprints.values())
+        # Retry a failed decode of an existing file on the next refresh.
+        self._catalog_rendered_rows = (
+            fingerprints if len(self._catalog_images) == expected_images else None
+        )
+        self._catalog_rendered_order = order
         self._queue_catalog_layout(self.catalog_canvas)
 
     def _build_copy_cards(self, parent, rows, sizes, style="CatalogCard.TFrame"):
@@ -1382,11 +1446,10 @@ class BookLedgerApp(_WindowBase):
             art = tk.Frame(card, width=preview[0], height=preview[1], background=self._preview)
             art.pack(pady=(0, 6))
             art.pack_propagate(False)
-            photo_path = Path(row["photo_path"])
-            if not photo_path.is_absolute():
-                photo_path = self.paths.data / photo_path
+            photo_path = BookLedgerApp._catalog_photo_path(self, row)
             try:
-                photo = ImageTk.PhotoImage(self._load_catalog_thumbnail(photo_path, row["status"], preview), master=art)
+                image = BookLedgerApp._cached_catalog_thumbnail(self, photo_path, row["status"], preview)
+                photo = ImageTk.PhotoImage(image, master=art)
                 images.append(photo)
                 tk.Label(art, image=photo, bd=0, padx=0, pady=0, highlightthickness=0).place(x=0, y=0)
             except (OSError, tk.TclError):
@@ -1557,6 +1620,39 @@ class BookLedgerApp(_WindowBase):
         with Image.open(photo_path) as source:
             image = ImageOps.fit(source.convert("RGB"), size, method=Image.Resampling.LANCZOS)
         return BookLedgerApp._sold_thumbnail(image, status)
+
+    def _catalog_photo_path(self, row):
+        photo_path = Path(row["photo_path"])
+        return photo_path if photo_path.is_absolute() else self.paths.data / photo_path
+
+    @staticmethod
+    def _catalog_photo_revision(photo_path):
+        try:
+            stat = photo_path.stat()
+        except OSError:
+            return None
+        return stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
+
+    def _cached_catalog_thumbnail(self, photo_path, status, size):
+        # Only decoded pixels are retained across pages, never Tk image handles.
+        if not hasattr(self, "_catalog_thumbnail_cache"):
+            self._catalog_thumbnail_cache = OrderedDict()
+        cache = self._catalog_thumbnail_cache
+        photo_path = photo_path.absolute()
+        revision = BookLedgerApp._catalog_photo_revision(photo_path)
+        key = (photo_path, revision, size, status == "Sold")
+        for old_key in tuple(cache):
+            if old_key[0] == photo_path and old_key[1] != revision:
+                del cache[old_key]
+        if key in cache:
+            cache.move_to_end(key)
+            return cache[key]
+        image = self._load_catalog_thumbnail(photo_path, status, size)
+        if revision is not None and revision == BookLedgerApp._catalog_photo_revision(photo_path):
+            cache[key] = image
+            if len(cache) > CATALOG_THUMBNAIL_CACHE_LIMIT:
+                cache.popitem(last=False)
+        return image
 
     @staticmethod
     def _physical_copy_label(row):
@@ -2082,26 +2178,34 @@ class BookLedgerApp(_WindowBase):
         notebook.pack(fill="both", expand=True)
         self.settings_notebook = notebook
         tabs = {}
-        for name in (
-            "Mobile App Setup",
-            "Metadata Sources",
-            "API Management",
-            "Storage and Backup",
-            "Poster Setup",
-            "Preferences",
+        initialized = set()
+        for name, builder in (
+            ("Mobile App Setup", self._build_mobile_app_setup),
+            ("Metadata Sources", self._build_metadata_sources),
+            ("API Management", self._build_api_management),
+            ("Storage and Backup", self._build_storage_settings),
+            ("Poster Setup", self._build_poster_setup),
+            ("Preferences", self._build_preferences),
         ):
             tab = ttk.Frame(notebook, padding=6, style="Workspace.TFrame")
             notebook.add(tab, text=name)
-            tabs[name] = tab if name == "Poster Setup" else scrolling_body(
+            tabs[str(tab)] = (name, tab, builder)
+
+        def initialize_selected(_event=None):
+            if self.settings_notebook is not notebook:
+                return
+            selected = notebook.select()
+            if selected not in tabs or selected in initialized:
+                return
+            initialized.add(selected)
+            name, tab, builder = tabs[selected]
+            body = tab if name == "Poster Setup" else scrolling_body(
                 tab, self._mousewheel_router, fit_width=False, fill_height=name == "Mobile App Setup"
             )
+            builder(body)
 
-        self._build_mobile_app_setup(tabs["Mobile App Setup"])
-        self._build_metadata_sources(tabs["Metadata Sources"])
-        self._build_api_management(tabs["API Management"])
-        self._build_storage_settings(tabs["Storage and Backup"])
-        self._build_poster_setup(tabs["Poster Setup"])
-        self._build_preferences(tabs["Preferences"])
+        notebook.bind("<<NotebookTabChanged>>", initialize_selected)
+        initialize_selected()
 
     def _build_mobile_app_setup(self, parent):
         panel = MobileAppSetupPanel(
@@ -2922,7 +3026,8 @@ class BookLedgerApp(_WindowBase):
         if descriptor is None:
             return False
         credential = self._api_credential_vars[provider_id].get().strip()
-        self._api_credential_status[provider_id].set("Testing a sample ISBN metadata lookup…")
+        status = self._api_credential_status[provider_id]
+        status.set("Testing a sample ISBN metadata lookup…")
 
         def worker():
             succeeded = False
@@ -2955,7 +3060,8 @@ class BookLedgerApp(_WindowBase):
             def complete():
                 try:
                     if self.winfo_exists():
-                        self._api_credential_status[provider_id].set(message)
+                        if self._api_credential_status.get(provider_id) is status:
+                            status.set(message)
                         log_event = getattr(self, "_log_event", None)
                         if log_event:
                             log_event(
@@ -3020,7 +3126,8 @@ class BookLedgerApp(_WindowBase):
 
     def _test_google_books_lookup(self):
         api_key = self.google_books_key_var.get().strip()
-        self.google_books_api_status.set("Testing a sample Google Books metadata lookup…")
+        status = self.google_books_api_status
+        status.set("Testing a sample Google Books metadata lookup…")
 
         def worker():
             try:
@@ -3034,10 +3141,11 @@ class BookLedgerApp(_WindowBase):
             def complete():
                 try:
                     if self.winfo_exists():
-                        self.google_books_api_status.set(
-                            "Sample metadata lookup succeeded." if succeeded
-                            else f"Sample metadata lookup failed: {error or 'provider error'}"
-                        )
+                        if self.google_books_api_status is status:
+                            status.set(
+                                "Sample metadata lookup succeeded." if succeeded
+                                else f"Sample metadata lookup failed: {error or 'provider error'}"
+                            )
                         self._log_event(
                             "api_credential_test_succeeded" if succeeded else "api_credential_test_failed",
                             provider_id="google_books",
