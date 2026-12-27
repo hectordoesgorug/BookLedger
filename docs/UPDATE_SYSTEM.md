@@ -37,7 +37,7 @@ Pairing, preferences, secure storage, and app-private files are left to Android'
 
 - The APK must target the existing `com.bookledger.mobile` installation and use a strictly higher Android version code. A different signing certificate or incompatible package is rejected by Android; do not uninstall or clear data to bypass the check.
 - A first update from the published v1.1.0 binaries requires manually downloading and installing a later updater-capable release. Existing binaries cannot use this update flow.
-- The latest stable release observed during the November 21, 2026 verification was v1.1.0, so a newer-release download and native installation have not been exercised. Installer-interface tests and a debug build do not prove a production-signed device upgrade.
+- The November 21, 2026 prepublication verification observed v1.1.0 as the latest stable release. The December 2026 audit confirmed v1.2.0 is now latest. A subsequent eligible stable release is required to exercise the positive native update path initiated by installed v1.2.0. Track that acceptance in [Issue #22](https://github.com/hectordoesgorug/BookLedger/issues/22). Synthetic updater tests and the historical native manual replacement/upgrade results have separate verification scope.
 - Android pending captures are not durable across process termination. Backups are unencrypted and may contain provider credentials; store them securely.
 
-See the [desktop guide](../README.md#your-data-backups-and-upgrades), [Android guide](../mobile/README.md#checking-for-updates-in-current-source-builds), and [verification report](../TEST_REPORT.md) for operating steps and current evidence.
+See the [desktop guide](../README.md#data-and-backups), [Android guide](../mobile/README.md#checking-for-updates), and [verification report](../TEST_REPORT.md) for operating steps and current evidence.

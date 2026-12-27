@@ -1,12 +1,20 @@
 # Development and release status
 
-## v2.0.0 development - Desktop visual refinement
+## v2.0.0 development — Release readiness audit
+
+**Not ready for release candidate preparation.** The desktop visual refinement was accepted by the owner. At clean baseline `7ab8218ed004309e97149f25a0df9c61284ce6fa`, both hosted CI jobs passed, and local full desktop regression passed with 732 tests and 19 skips in both the active and pinned dependency environments. The Android regression passed all 169 tests.
+
+The audit established a data integrity blocker: startup legacy-photo canonicalization rewrites a correctly trashed copy's reference to the active photos directory, leaves the Trash entry and original trash photograph, prevents Undo Delete, and creates an inconsistency accepted by archive verification. This occurs on both the current source and the v1.2.0 tag. The provider diagnostic test fixture also incorrectly searches the Tcl library for Tk resources, masking stale and nondeterministic tests. The corrective work and verification requirements are in the [v2.0.0 release-readiness checklist](docs/RELEASE_CHECKLIST_v2.0.0.md), with detailed results in [TEST_REPORT.md](TEST_REPORT.md).
+
+Versioning, packaging and publication remain pending.
+
+## v2.0.0 development — Desktop visual refinement
 
 Dashboard, Catalog and Inventory now share navy navigation, selectable accent colors and themed workspace surfaces. Dashboard shows the six existing counters in one row or two rows of three. The four quick actions sit above a gallery of the five most recently added physical copies. The acquisition summary shows copies added today, this week (Monday through Sunday), this month and this year in local time. Its four cards wrap into two rows on narrow displays. A single scroll area keeps the summary reachable on smaller displays. Catalog groups sorting with filters, places the permanent Copy ID beside the ordinal and uses a compact genre badge. The preview area and empty space below cards follow the active theme.
 
 At 96 DPI, Catalog cards are 190 pixels wide with 166 by 249 pixel portrait previews and 12 pixels between cards. The grid uses the available canvas width after the scrollbar. Catalog thumbnails use a centered crop to fill the preview while preserving the photo's proportions. Stored photos, forms, Details and posters are unchanged. Long copy labels can stack above the permanent ID.
 
-Catalog titles use 11-point bold type, authors use 9 points and genre badges, copy numbers and Copy IDs use 8 points. The title and author still allow two measured lines each. Dashboard statistics, Catalog cards and the two Acquisitions panels have rounded borders. The related actions and Catalog and Inventory filter controls use rounded native ttk styles.
+Catalog titles use 11-point bold type, authors use 9 points and genre badges, copy numbers and Copy IDs use 8 points. The title and author still allow two measured lines each. Dashboard statistics, Catalog cards and the three Acquisitions panels have rounded borders. The related actions and Catalog and Inventory filter controls use rounded native ttk styles.
 
 Phase 3A extends the rounded native controls to Acquisitions, Sale History, Reports, Settings, About and Update. Sale History uses the Inventory table style and keeps voided rows struck through. Settings keeps all six tabs, with scrolling for taller forms. The offline guide and release notes follow the current theme. Update actions wrap onto additional rows when space is limited.
 
@@ -22,7 +30,7 @@ Mobile App Setup reserves space for pairing feedback and pairs each of the five 
 
 The global search hint identifies title, author and permanent Copy ID searches. The hint appears when the field is empty and unfocused on pages that expose search. Settings, About and Update hide the search controls; Ctrl+F opens Catalog and focuses search. Navigation and appearance changes retain the query.
 
-Settings uses internal accent-colored headings and responsive explanatory text. Acquisitions includes a Mobile App Setup shortcut. Preferences offers immediate Light and Dark appearance changes and five persistent accent presets (Teal, Blue, Purple, Amber and Rose). Legacy Clam and Flatly settings resolve to Light; missing or invalid accents resolve to Teal. Semantic status and genre colors remain independent. Owner visual acceptance and higher physical DPI checks remain open.
+Settings uses internal accent-colored headings and responsive explanatory text. Acquisitions includes a Mobile App Setup shortcut. Preferences offers immediate Light and Dark appearance changes and five persistent accent presets (Teal, Blue, Purple, Amber and Rose). Legacy Clam and Flatly settings resolve to Light; missing or invalid accents resolve to Teal. Semantic status and genre colors remain independent. The owner accepted the desktop visual refinement. Higher physical DPI checks remain open for candidate validation.
 
 The Catalog emphasizes each copy's cover, title, author, theme-compatible genre label, and active-record ordinal (`Copy X of Y`); price remains available in Inventory, details, sales, reports, and sorting. Ordinals are calculated from active copies attached to the same bibliographic record and stable local Copy IDs; search and filters do not alter the total, and Trash or pending storage operations are excluded. Inventory retains its native sortable Treeview, all columns and actions, prices, Copy IDs, and existing filters. No schema, migration, business-rule, Android, pairing, packaging, or release changes are part of this UI work. Automated results and native review limitations are recorded in [TEST_REPORT.md](TEST_REPORT.md).
 
