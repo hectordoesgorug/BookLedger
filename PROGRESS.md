@@ -1,6 +1,14 @@
 # Development and release status
 
-## v2.0.0 development — pre-release performance correction
+## v2.0.0 development — 800-copy Catalog scalability
+
+Implemented viewport-based Catalog rendering with native card reuse and bounded background cover decoding. A source benchmark against the previous performance-corrected commit used 800 disposable physical copies and 672 bibliographic records. First Catalog entry fell from 42.23 seconds to 0.98 seconds, repeated entry from 40.14 to 0.88 seconds, sorting from 6.87 to 0.23 seconds and wheel-step latency from 248 to 63 ms. The benchmark realized only 15–20 cards at its sampled positions, compared with 800 previously; native interaction sampled up to 25. The first and returned-top settled captures were pixel-identical. The previous implementation showed corrupt and blank viewport captures at distant scroll positions, while corrected settled captures displayed the expected cards.
+
+Complete row traversal verified all 800 physical Copy IDs and loaded covers, with at most 20 native cards and zero callback errors. All 15 repeated 50-copy visual reference captures remained pixel-identical. Full pinned desktop regression passed 768 tests with one intermittent Tk initialization skip, which passed in isolation.
+
+Cold scrollbar jumps still incur a visible loading interval and native event processing can take several hundred milliseconds. Review the [800-copy timing and native verification](TEST_REPORT.md#catalog-viewport-rendering-and-800-copy-stress-test) before replacement candidate preparation. Issue #11 remains open. The existing 50-copy frozen demo and rc1 assets remain historical to this source correction.
+
+## v2.0.0 development — earlier pre-release performance correction
 
 The 50-copy synthetic demo exposed substantial repeated thumbnail processing, card construction, eager Settings initialization, and delayed native Catalog scrollbar repaint. The source now caches bounded thumbnail pixels, reorders unchanged cards in place, constructs Settings tabs on demand, suppresses redundant Catalog scroll-region updates, and releases page-scoped references and status traces. Detailed timing and regression evidence are recorded in [TEST_REPORT.md](TEST_REPORT.md).
 

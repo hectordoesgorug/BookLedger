@@ -1,4 +1,5 @@
 import threading
+import time
 import tkinter as tk
 from tkinter import font as tkfont
 from tkinter import ttk
@@ -11,6 +12,7 @@ from bookledger import app as app_module
 from bookledger.app import ABOUT_GUIDE_PAGES, CATALOG_CARD_WIDTH, NAVIGATION_ITEMS, NAVIGATION_TOOLTIPS, BookLedgerApp
 from bookledger.config_store import AppConfigStore
 from bookledger.ui.catalog_text import truncate_to_two_lines
+from bookledger.ui.catalog_view import CatalogViewport
 
 
 class FakeTree:
@@ -894,46 +896,52 @@ def test_thumbnail_cache_reuses_pixels_and_tracks_visual_inputs(tmp_path):
     assert all(key[2] != (16, 24) or key[3] for key in subject._catalog_thumbnail_cache)
 
 
+def _catalog_test_view(root, parent, tmp_path):
+    root.theme_style = ttk.Style(root)
+    BookLedgerApp._configure_style(root)
+    root.paths = SimpleNamespace(data=tmp_path)
+    root.open_copy_details = lambda *_args: None
+    root.show_copy_context_menu = lambda *_args: None
+    for name in ("_build_copy_cards", "_ensure_catalog_fonts", "_measure_catalog_card_height",
+                 "_catalog_photo_path", "_catalog_thumbnail_key", "_catalog_cached_pixels",
+                 "_remember_catalog_thumbnail", "_rebind_catalog_card"):
+        setattr(root, name, getattr(BookLedgerApp, name).__get__(root))
+    for name in ("_catalog_dimensions", "_catalog_thumbnail_indicator", "_catalog_two_line_height",
+                 "_catalog_text_block", "_fix_catalog_card_geometry", "_physical_copy_label",
+                 "_load_catalog_thumbnail", "_add_not_for_sale_lock"):
+        setattr(root, name, getattr(BookLedgerApp, name))
+    BookLedgerApp._build_catalog_grid(root, parent)
+    return root._catalog_view
+
+
+def _settle_catalog(root, view):
+    deadline = time.monotonic() + 5
+    while True:
+        root.update()
+        root.update_idletasks()
+        if view.visible_ready():
+            break
+        assert time.monotonic() < deadline, "Visible Catalog did not settle"
+        time.sleep(.005)
+
+
+def _viewport_row(copy_id, **overrides):
+    row = dict(copy_id=copy_id, copy_code=f"BL-{copy_id:06d}", copy_number=1,
+                display_copy_number=1, display_copy_count=1, title=f"Book {copy_id}",
+                subtitle=None, author="A. Writer", genre="Fiction", photo_path="missing.jpg",
+                status="Available", display_price_minor=100)
+    row.update(overrides)
+    return row
+
+
 def test_catalog_grid_reflows_fixed_width_cards_when_width_changes():
-    class Cards:
-        def __init__(self):
-            self.columns = {}
-
-        def grid_columnconfigure(self, column, **options):
-            self.columns[column] = options
-
-    class Card:
-        def __init__(self):
-            self.positions = []
-
-        def grid(self, **options):
-            self.positions.append(options)
-
-    subject = SimpleNamespace(
-        _catalog_card_widgets=[Card() for _ in range(5)],
-        _catalog_grid_columns=0,
-        catalog_cards=Cards(),
-    )
-
-    for width, columns in ((403, 1), (404, 2), (605, 2), (606, 3), (807, 3), (808, 4), (1009, 4), (1010, 5)):
-        BookLedgerApp._layout_catalog_cards(subject, width)
-        assert subject._catalog_grid_columns == columns
-        assert [(card.positions[-1]["row"], card.positions[-1]["column"]) for card in subject._catalog_card_widgets] == [
-            divmod(index, columns) for index in range(5)
-        ]
-
-    BookLedgerApp._layout_catalog_cards(subject, 600)
-    assert [card.positions[-1]["column"] for card in subject._catalog_card_widgets] == [0, 1, 0, 1, 0]
-    assert subject._catalog_grid_columns == 2
-
-    BookLedgerApp._layout_catalog_cards(subject, 340)
-    assert [card.positions[-1]["column"] for card in subject._catalog_card_widgets] == [0, 0, 0, 0, 0]
-    assert subject._catalog_grid_columns == 1
-    assert subject.catalog_cards.columns[1]["weight"] == 0
+    for width, columns in ((403, 1), (404, 2), (605, 2), (606, 3), (807, 3),
+                           (808, 4), (1009, 4), (1010, 5), (340, 1)):
+        assert CatalogViewport.column_count(width, 190, 12) == columns
 
 
 @pytest.mark.parametrize("window_cap", [None, (1008, 700)], ids=["native-limits", "small-desktop"])
-def test_catalog_grid_renders_fixed_width_cards_left_aligned_at_responsive_sizes(resize_window, window_cap):
+def test_catalog_grid_renders_fixed_width_cards_left_aligned_at_responsive_sizes(resize_window, window_cap, tmp_path):
     try:
         root = tk.Tk()
     except tk.TclError as exc:
@@ -949,53 +957,30 @@ def test_catalog_grid_renders_fixed_width_cards_left_aligned_at_responsive_sizes
         sidebar.pack_propagate(False)
         container = ttk.Frame(shell, padding=(22, 18))
         container.pack(side="left", fill="both", expand=True)
-        subject = SimpleNamespace(
-            _page_bg="#18212c",
-            _catalog_card_widgets=[],
-            _catalog_grid_columns=0,
-            after_idle=root.after_idle,
-        )
-        subject._queue_catalog_layout = lambda canvas: BookLedgerApp._queue_catalog_layout(subject, canvas)
-        subject._apply_pending_catalog_layout = lambda: BookLedgerApp._apply_pending_catalog_layout(subject)
-        subject._layout_catalog_cards = lambda width: BookLedgerApp._layout_catalog_cards(subject, width)
-        BookLedgerApp._build_catalog_grid(subject, container)
-        canvas = subject.catalog_canvas
-        assert canvas.cget("background") == subject._page_bg
-        cards = subject.catalog_cards
-        assert cards.cget("style") == "Workspace.TFrame"
-        scrollbar = next(child for child in container.winfo_children() if isinstance(child, ttk.Scrollbar))
-        root.update()
-        widgets = []
-        for index in range(4):
-            card = ttk.LabelFrame(cards, text=f"BL-{index + 1}", width=CATALOG_CARD_WIDTH, padding=8)
-            tk.Frame(card, width=166, height=249).pack(fill="x")
-            ttk.Label(card, text="A book title", wraplength=162).pack(anchor="w")
-            widgets.append(card)
-        subject._catalog_card_widgets = widgets
-        for card in widgets:
-            BookLedgerApp._fix_catalog_card_geometry(card)
-        BookLedgerApp._layout_catalog_cards(subject, canvas.winfo_width())
-        root.update()
-
+        view = _catalog_test_view(root, container, tmp_path)
+        canvas = view.canvas
+        assert canvas.cget("background") == root._page_bg
+        view.set_rows([_viewport_row(i) for i in range(1, 5)])
+        _settle_catalog(root, view)
         for width, height in ((1000, 650), (740, 520), (620, 520), (1280, 800)):
             actual_width, _ = resize_window(root, width, height, "+0+0")
+            canvas.yview_moveto(0)
+            _settle_catalog(root, view)
             cell_width = CATALOG_CARD_WIDTH + app_module.CATALOG_CARD_GAP
-            # The fixed sidebar, container padding and scrollbar consume the remaining width.
+            expected_viewport = actual_width - 210 - 44 - view.scrollbar.winfo_width()
             assert sidebar.winfo_width() == 210
-            expected_viewport = actual_width - 210 - 44 - scrollbar.winfo_width()
-            assert scrollbar.winfo_ismapped()
+            assert view.scrollbar.winfo_ismapped()
             assert canvas.winfo_width() == expected_viewport
             expected_columns = max(1, expected_viewport // cell_width)
-            assert expected_columns == max(1, expected_viewport // 202)
-            assert subject._catalog_grid_columns == expected_columns
-            assert cards.winfo_width() == canvas.winfo_width()
-            assert all(abs(card.winfo_width() - CATALOG_CARD_WIDTH) <= 1 for card in widgets)
-            for index, card in enumerate(widgets):
-                assert card.winfo_x() + card.winfo_width() <= expected_viewport
-                row, column = divmod(index, expected_columns)
-                assert (int(card.grid_info()["row"]), int(card.grid_info()["column"])) == (row, column)
-                assert abs(card.winfo_x() - (column * cell_width + app_module.CATALOG_CARD_GAP // 2)) <= 1
-            print(f"Catalog viewport={canvas.winfo_width()}, columns={expected_columns}")
+            assert view.columns == expected_columns
+            for copy_id, card in view.cards.items():
+                line, column = divmod(copy_id - 1, expected_columns)
+                assert canvas.coords(card.item) == [
+                    column * cell_width + app_module.CATALOG_CARD_GAP // 2,
+                    line * (view.card_height + app_module.CATALOG_CARD_GAP) + app_module.CATALOG_CARD_GAP // 2,
+                ]
+                assert card.widget.winfo_width() == CATALOG_CARD_WIDTH
+                assert card.widget.winfo_x() + card.widget.winfo_width() <= expected_viewport
     finally:
         root.destroy()
 
@@ -1078,29 +1063,12 @@ def test_catalog_card_shows_identity_hierarchy_and_no_price(dpi, tmp_path, resiz
     try:
         root.tk.call("tk", "scaling", dpi / 72)
         width_available, _ = resize_window(root, 1008, 681, "+0+0")
-        cards = ttk.Frame(root)
-        cards.pack()
-        style = ttk.Style(root)
+        parent = ttk.Frame(root)
+        parent.pack(fill="both", expand=True)
+        view = _catalog_test_view(root, parent, tmp_path)
         subject = root
-        subject.catalog_cards = cards
-        subject.catalog_canvas = cards
-        subject._catalog_images = []
-        subject._catalog_card_widgets = []
-        subject._catalog_grid_columns = 0
-        subject._build_copy_cards = BookLedgerApp._build_copy_cards.__get__(subject)
-        subject._catalog_thumbnail_indicator = BookLedgerApp._catalog_thumbnail_indicator
-        subject._catalog_two_line_height = BookLedgerApp._catalog_two_line_height
-        subject._catalog_text_block = BookLedgerApp._catalog_text_block
-        subject._fix_catalog_card_geometry = BookLedgerApp._fix_catalog_card_geometry
-        subject._physical_copy_label = BookLedgerApp._physical_copy_label
-        subject._load_catalog_thumbnail = BookLedgerApp._load_catalog_thumbnail
+        style = root.theme_style
         Image.new("RGB", (400, 600), "blue").save(tmp_path / "portrait.png")
-        subject._queue_catalog_layout = lambda *_args: None
-        subject.theme_style = style
-        BookLedgerApp._configure_style(subject)
-        subject.paths = SimpleNamespace(data=tmp_path)
-        subject.open_copy_details = lambda *_args: None
-        subject.show_copy_context_menu = lambda *_args: None
         row = {
             "copy_id": 7,
             "copy_code": "BL-000007",
@@ -1124,11 +1092,10 @@ def test_catalog_card_shows_identity_hierarchy_and_no_price(dpi, tmp_path, resiz
             "author": "A very long author name containing several contributors and editors " * 2,
             "genre": "Custom Genre With A Long Descriptive Name For This Book",
         }
-        BookLedgerApp._render_catalog_cards(subject, [row, long_row])
-        BookLedgerApp._layout_catalog_cards(subject, width_available)
-        root.update_idletasks()
+        view.set_rows([row, long_row])
+        _settle_catalog(root, view)
 
-        card = subject._catalog_card_widgets[0]
+        card = view.cards[7].widget
         texts = []
         widgets = []
 
@@ -1156,10 +1123,10 @@ def test_catalog_card_shows_identity_hierarchy_and_no_price(dpi, tmp_path, resiz
         width, _, preview = BookLedgerApp._catalog_dimensions(root.winfo_fpixels("1i"))
         assert (card.winfo_width(), art.winfo_width(), art.winfo_height()) == (width, *preview)
         assert art.winfo_x() * 2 + art.winfo_width() == card.winfo_width()
-        portrait = subject._catalog_card_widgets[1].winfo_children()[0].winfo_children()[0]
+        portrait = view.cards[8].photo_label
         assert (portrait.winfo_x(), portrait.winfo_y()) == (0, 0)
         assert (portrait.winfo_width(), portrait.winfo_height()) == preview
-        assert len(subject._catalog_images) == 1
+        assert portrait._cover is not None
         assert any("The Brothers Karamazov" in " ".join(text.split()) for text in texts)
         assert any("Fyodor Dostoevsky" in " ".join(text.split()) for text in texts)
         assert any("Literary Fiction" in text for text in texts)
@@ -1170,9 +1137,9 @@ def test_catalog_card_shows_identity_hierarchy_and_no_price(dpi, tmp_path, resiz
         assert genre_label.winfo_width() < card.winfo_width() * 0.75
         assert genre_label.cget("background") != style.lookup("TFrame", "background")
         assert card.winfo_width() == width
-        assert {item.winfo_width() for item in subject._catalog_card_widgets} == {width}
-        assert len({item.winfo_height() for item in subject._catalog_card_widgets}) == 1
-        long_card = subject._catalog_card_widgets[1]
+        assert {item.winfo_width() for item in (entry.widget for entry in view.cards.values())} == {width}
+        assert len({item.winfo_height() for item in (entry.widget for entry in view.cards.values())}) == 1
+        long_card = view.cards[8].widget
         assert long_card.winfo_y() == card.winfo_y()
         title_area, author_area = long_card.winfo_children()[1:3]
         for area in (title_area, author_area):
@@ -1182,31 +1149,30 @@ def test_catalog_card_shows_identity_hierarchy_and_no_price(dpi, tmp_path, resiz
             assert label.winfo_height() >= label.winfo_reqheight()
         long_labels = [widget.cget("text") for widget in long_card.winfo_children() if isinstance(widget, tk.Label)]
         assert any("Custom Genre" in label for label in long_labels)
-        for item in subject._catalog_card_widgets:
+        for item in (entry.widget for entry in view.cards.values()):
             for child in item.winfo_children():
                 assert child.winfo_x() + child.winfo_width() <= item.winfo_width()
                 assert child.winfo_y() + child.winfo_height() <= item.winfo_height()
         opened = []
         subject.show_copy_context_menu = lambda copy_id, *_: opened.append(copy_id)
-        for item in subject._catalog_card_widgets:
+        for item in (entry.widget for entry in view.cards.values()):
             item.winfo_children()[0].winfo_children()[0].event_generate("<Button-3>")
         assert opened == [7, 8]
-        images = subject._catalog_images
-        BookLedgerApp._render_catalog_cards(subject, [long_row, row])
-        BookLedgerApp._layout_catalog_cards(subject, width_available)
-        root.update_idletasks()
-        assert subject._catalog_card_widgets == [long_card, card]
-        assert subject._catalog_images is images
-        for item in subject._catalog_card_widgets:
-            item.winfo_children()[0].winfo_children()[0].event_generate("<Button-3>")
+        image = portrait._cover
+        view.set_rows([long_row, row])
+        _settle_catalog(root, view)
+        assert view.cards[8].widget is long_card and view.cards[7].widget is card
+        assert view.cards[8].photo_label._cover is image
+        assert view._visible_ids == [8, 7]
+        for copy_id in view._visible_ids:
+            view.cards[copy_id].photo_label.event_generate("<Button-3>")
         assert opened == [7, 8, 8, 7]
-        BookLedgerApp._render_catalog_cards(subject, [{**long_row, "status": "Sold"}, row])
-        BookLedgerApp._layout_catalog_cards(subject, width_available)
-        root.update_idletasks()
-        assert not long_card.winfo_exists()
+        view.set_rows([{**long_row, "status": "Sold"}, row])
+        _settle_catalog(root, view)
+        assert view.cards[8].widget._copy_id == 8
         assert "SOLD" in [
             child.cget("text")
-            for child in subject._catalog_card_widgets[0].winfo_children()[0].winfo_children()
+            for child in view.cards[8].widget.winfo_children()[0].winfo_children()
         ]
         Image.new("RGB", (400, 600), "green").save(tmp_path / "retry.png")
         retry_row = {**long_row, "photo_path": "retry.png"}
@@ -1215,13 +1181,93 @@ def test_catalog_card_shows_identity_hierarchy_and_no_price(dpi, tmp_path, resiz
             raise OSError("Temporary file access failure")
 
         subject._load_catalog_thumbnail = fail_decode
-        BookLedgerApp._render_catalog_cards(subject, [retry_row])
-        assert not subject._catalog_images
+        view.set_rows([retry_row])
+        _settle_catalog(root, view)
+        assert view.cards[8].photo_label.cget("text") == "Photo Unavailable"
         subject._load_catalog_thumbnail = BookLedgerApp._load_catalog_thumbnail
-        BookLedgerApp._render_catalog_cards(subject, [retry_row])
-        assert len(subject._catalog_images) == 1
+        view.set_rows([retry_row])
+        _settle_catalog(root, view)
+        assert view.cards[8].photo_label._cover is not None
     finally:
         root.tk.call("tk", "scaling", original_scaling)
+        root.destroy()
+
+
+def test_catalog_viewport_bounds_widgets_and_targets_exact_copy_after_jumps(tmp_path, resize_window):
+    try:
+        root = tk.Tk()
+    except tk.TclError as exc:
+        pytest.skip(f"Tk Catalog viewport requires a display: {exc}")
+    try:
+        resize_window(root, 1008, 681, "+0+0")
+        parent = ttk.Frame(root)
+        parent.pack(fill="both", expand=True)
+        view = _catalog_test_view(root, parent, tmp_path)
+        rows = [_viewport_row(i) for i in range(1, 801)]
+        view.set_rows(rows)
+        _settle_catalog(root, view)
+        assert view._visible_ids[0] == 1
+        assert len(view.cards) < 40
+        first = view.cards[1].widget
+        view.canvas.yview_moveto(1)
+        _settle_catalog(root, view)
+        assert view._visible_ids[-1] == 800
+        assert len(view.cards) < 40
+        assert not first.winfo_exists() or first._copy_id != 1
+        opened = []
+        root.show_copy_context_menu = lambda copy_id, *_args: opened.append(copy_id)
+        view.cards[800].photo_label.event_generate("<Button-3>")
+        assert opened == [800]
+        view.set_rows(list(reversed(rows)))
+        _settle_catalog(root, view)
+        assert view._visible_ids[-1] == 1
+        view.set_rows([])
+        _settle_catalog(root, view)
+        assert view.cards == {}
+        assert view.canvas.yview() == (0.0, 1.0)
+        view.set_rows(rows[:5])
+        _settle_catalog(root, view)
+        assert set(view.cards) == set(range(1, 6))
+        parent.destroy()
+        root.update()
+        assert view._closed and not view.cards and not view._jobs
+    finally:
+        root.destroy()
+
+
+def test_catalog_decode_stays_off_tk_thread_and_closes_during_work(tmp_path, resize_window):
+    try:
+        root = tk.Tk()
+    except tk.TclError as exc:
+        pytest.skip(f"Tk Catalog viewport requires a display: {exc}")
+    started, release = threading.Event(), threading.Event()
+    try:
+        resize_window(root, 1008, 681, "+0+0")
+        parent = ttk.Frame(root)
+        parent.pack(fill="both", expand=True)
+        view = _catalog_test_view(root, parent, tmp_path)
+        Image.new("RGB", (40, 60), "red").save(tmp_path / "cover.png")
+
+        def decode(*_args):
+            assert threading.current_thread() is not threading.main_thread()
+            started.set()
+            assert release.wait(5)
+            return Image.new("RGB", (166, 249), "red")
+
+        root._load_catalog_thumbnail = decode
+        view.set_rows([_viewport_row(i, photo_path="cover.png") for i in range(1, 101)])
+        root.update()
+        assert started.wait(1)
+        assert not view.visible_ready()
+        assert len(view._jobs) <= view.WORKERS
+        view.canvas.yview_moveto(1)
+        root.update()
+        assert view._visible_ids[-1] == 100
+        parent.destroy()
+        root.update()
+        assert view._closed and not view._jobs
+    finally:
+        release.set()
         root.destroy()
 
 

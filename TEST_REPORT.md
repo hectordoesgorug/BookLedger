@@ -1472,3 +1472,73 @@ The CI workflow, dependency declarations and lock/pin files were inspected and h
 All three rc1 payload hashes and the manifest hash were independently recalculated and matched the [candidate report](docs/RELEASE_CANDIDATE_v2.0.0-rc1.md#exact-staged-assets). The original demo's 50 photo digests and copy, book and sale rows match the fixture snapshot. rc1 remains historical because the intended source has changed. No candidate was rebuilt.
 
 The result is **partially resolved**. Measured navigation and Catalog refresh improvements address repeated decoding, unnecessary card rebuilds and eager hidden-tab construction. Native scrollbar drag repaint remains delayed and scroll timing is essentially unchanged. The 50-copy fixture does not establish performance at larger sizes. Further changes to how the embedded card hierarchy is mapped/rendered require owner review, with Issue #11 remaining open. The corrected source needs owner acceptance and hosted CI before separately authorized replacement packaging, exact-package validation and publication.
+
+## Catalog viewport rendering and 800-copy stress test
+
+The previous performance-corrected baseline was clean `main` at `93b6c232ede6e542c57717eb0fe140f39471799d`. The new source introduces `bookledger.ui.catalog_view.CatalogViewport`: the full result set determines the scroll extent, but only visible and adjacent-row cards are realized. Native card widgets are reused with updated copy-specific content. A bounded worker pool decodes uncached photographs, while only Tk's event thread constructs Tk images or updates widgets. Representative text shapes determine the equal card height without building the entire result set.
+
+### Environment and fixture
+
+The matched source benchmark uses the pinned Windows x64 environment (Python 3.14.6, Tcl/Tk 8.6.15, ttkbootstrap 2.2.3, Pillow 12.3.0), Windows 11 on Intel Core i5-10300H with 16 GB RAM, 1280 × 850 client, physical 96 DPI, Dark appearance, Teal accent, and expanded sidebar unless specifically varied. Baseline source and assets were copied before editing. No release or demo executable was rebuilt.
+
+The ignored `build/stress800/fixture/` contains 800 physical copies, 672 bibliographic records, 192 sales, 544 single-copy titles and 128 duplicate pairs. Status counts are 352 Available, 160 Listed, 192 Sold and 96 Not for Sale. Sixteen cohorts reproduce the original synthetic metadata and JPEG design distribution with distinct physical IDs, canonical photo paths and fictional archive title suffixes. All 800 photos are separate 1000 × 1500 JPEG files, using the 42 original cover designs. This tests the cost of a large photo/card collection, with limited artwork diversity compared with a real 800-title library. SQLite integrity and foreign-key checks passed. Each benchmark/probe uses an independent copy, isolated profile, disabled metadata sources and injected mobile service, with no live provider or device traffic. The original demo is preserved.
+
+### Measured performance
+
+`build/stress800/benchmark.py baseline` and `build/stress800/benchmark.py recycled` ran with the same pinned interpreter, fixture and test sequence. Entry and navigation, sort, search, filter, native Canvas wheel units, scrollbar positions, resize and sidebar changes are timed through Tk event and idle processing. The viewport run also waits for visible cover loads to finish. The earlier `corrected/` run measured the initial viewport implementation before card recycling. Raw timings, process CPU time, resource snapshots and captures are retained with each run.
+
+| Operation | Samples per run | Baseline median / maximum (ms) | Viewport median / maximum (ms) | Median change | Viewport UI median (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| First Catalog entry | 1 | 42228.1 / 42228.1 | 975.5 / 975.5 | −97.7% | 891.8 |
+| Repeated Catalog entry | 2 | 40143.3 / 40366.9 | 884.3 / 898.1 | −97.8% | 884.3 |
+| Leave Catalog | 3 | 10232.0 / 10251.4 | 797.2 / 936.4 | −92.2% | 797.2 |
+| Sort | 3 | 6872.0 / 6886.0 | 230.9 / 438.9 | −96.6% | 230.9 |
+| Wheel step | 40 | 247.6 / 334.0 | 62.5 / 177.3 | −74.8% | 62.5 |
+| Scrollbar jump | 11 | 296.0 / 367.0 | 353.9 / 409.4 | +19.6% | 227.3 |
+| Filter (80 copies) | 1 | 13344.6 / 13344.6 | 379.4 / 379.4 | −97.2% | 274.0 |
+| Clear filter (800 copies) | 1 | 40378.5 / 40378.5 | 415.8 / 415.8 | −99.0% | 415.7 |
+| Search (32 copies) | 1 | 11858.6 / 11858.6 | 380.8 / 380.8 | −96.8% | 265.2 |
+| Clear search | 1 | 40459.6 / 40459.6 | 409.3 / 409.3 | −99.0% | 409.2 |
+| Resize | 2 | 7017.3 / 7205.9 | 222.3 / 256.6 | −96.8% | 222.3 |
+| Collapse sidebar | 1 | 625.0 / 625.0 | 160.4 / 160.4 | −74.3% | 160.3 |
+| Expand sidebar | 1 | 561.3 / 561.3 | 157.8 / 157.8 | −71.9% | 157.8 |
+
+The baseline's event-queue completion metric overstates its distant-scroll visual readiness: the matched middle capture shows badges over cover images and an incomplete next row, and its bottom capture is blank. The corrected middle and bottom captures render the expected cards. First-entry and returned-top baseline/corrected captures are RGB pixel-identical. The initial viewport implementation measured median jump UI/cover-ready times of 438.9/556.3 ms. Recycling reduced these to 227.3/353.9 ms. A cold jump still needs asynchronous cover loading, so visible-cover completion takes longer than the baseline event-queue metric even though synchronous UI processing is shorter. Normal wheel steps improve substantially, but native input can still take longer than a smooth animation frame.
+
+| Resource | Baseline | Viewport |
+| --- | ---: | ---: |
+| Live Catalog cards, first entry | 800 | 15 |
+| Live Catalog cards, sampled benchmark jumps | 800 | 15–20 |
+| Workspace widgets, first entry | 9,109 | 185 |
+| Tk images, first entry | 1,745 | 170 |
+| Working set, first entry (MiB) | 406.50 | 89.10 |
+| Highest sampled working set (MiB) | 415.19 | 115.75 |
+| Final Catalog working set (MiB) | 330.11 | 98.51 |
+| Final Dashboard working set (MiB) | 171.13 | 97.68 |
+
+The cache remained bounded at 64 decoded thumbnails. The sampled Catalog had one registered scroll region and one or two pending callbacks (the existing application poll and an optional cover poll). Leaving Catalog released its live cards. Process memory readings are snapshots, rather than an allocator peak guarantee.
+
+### Native verification
+
+The direct Windows probe `build/stress800/native_probe.py recycled-retry` used native wheel messages and scrollbar drag input with target-window PID validation, without video recording. It produced 28 observation records and zero callback errors. The initial probe required a retry because its harness checked readiness before the final direct dragging event had settled. The completed probe reached both collection ends and all sampled jump locations, exercised slow wheel, 25-event burst and rapid reversal, reverse sort, filter, resize, collapsed sidebar and Light appearance. The visible set held at most 25 native cards. The settled screenshots were reviewed and contained the expected cover, title, genre, status treatment and permanent Copy ID. Slow wheel input took 63.9 ms, the 25-event burst 307.8 ms, and 14-event reversal 253.2 ms. Native drag input processing ranged from 0.2 to 402.9 ms across seven samples; captures taken during active dragging or loading could change before settling. No repeated strips or blank settled viewport were reproduced on the corrected native run.
+
+The complete traversal `build/stress800/traverse.py traversal` stepped through all 160 logical rows, checked that each visible card was bound to its actual Copy ID, footer ordinal and available cover, and visited all 800 distinct physical copies. It realized at most 20 cards with zero callback errors. Median ready time per logical row was 150.31 ms, maximum 220.57 ms. Sampled working set ranged from 89.38 to 118.41 MiB, ending at 94.29 MiB. Earlier 50-copy reference captures were also reproduced in a separate disposable source run: all 15 first-entry and expanded/collapsed scrollbar-position captures remained RGB pixel-identical at 96 DPI. Evidence is retained at `build/stress800/traversal/` and `build/stress800/visual50/`.
+
+Post-run read-only SQL checks confirmed exact equality of book, copy, sale, Trash and storage-operation rows and all 800 managed photo digests across the original stress fixture, baseline, recycled benchmark and completed native probe. All checked databases passed SQLite integrity and foreign-key checks. The previous 50-copy demo executable and all four rc1 asset digests were independently rechecked against recorded hashes.
+
+### Regression checks
+
+Commands ran from the repository root using `build/ci78-venv/Scripts/python.exe` and `PYTHONPATH=src`.
+
+| Check | Result |
+| --- | --- |
+| `python -m pytest -q -ra --tb=short tests/test_app_callbacks.py -k 'catalog or thumbnail or workspace_clear or dashboard_metrics'` | 29 passed, 81 deselected, 0 failed |
+| `python -m pytest -q -ra --tb=short -o junit_logging=system-out --junitxml=build/stress800/desktop.xml` | **768 passed, 1 skipped, 0 failed**, 25 warnings; 139.74 s |
+| Fresh-process rerun of skipped geometry case | 1 passed |
+| `python -m compileall -q src tests` | Passed |
+| `python -m pip check` | No broken requirements |
+| `git diff --check` | Passed |
+
+The single skip was the existing minimum-size sidebar geometry test for `960x700+0+0-1.3333333333333333-clam`, with an intermittent `tcl_findLibrary` initialization error. Its isolated rerun passed. Regression coverage includes bounded realization, complete scrolling, sort/filter and empty states, responsive card geometry, exact recycled copy targeting, cache invalidation and failed-photo retry, and closing during background cover work. The existing desktop suite also exercises Dashboard, Settings, inventory, storage and nested wheel routing. The CI workflow and dependency pins have no changes. Hosted CI must run on the reviewed source.
+
+The full 800-copy fixture remains a disposable stress case. The measured improvements address entry, sorting/filtering, widget scaling, layout, ordinary wheel input and distant viewport completeness. The remaining cold-cover and native repaint latency deserves owner acceptance on the intended frozen package. Physical high DPI, a real 800-copy collection with distinct full-resolution photographs, live devices and hosted CI remain unverified.

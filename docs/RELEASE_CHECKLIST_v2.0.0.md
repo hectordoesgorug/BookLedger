@@ -1,6 +1,6 @@
 # BookLedger v2.0.0 release-readiness checklist
 
-**Current status (2026-12-27): PERFORMANCE CORRECTION UNDER REVIEW. Source performance acceptance is partial. The existing rc1 packages are historical. Owner review, hosted CI and replacement candidate authorization are pending.**
+**Current status (2026-12-28): 800-COPY PERFORMANCE CORRECTION UNDER REVIEW. Viewport rendering substantially improves navigation and wheel scrolling. Cold scrollbar jumps retain a loading delay. The existing rc1 packages are historical. Owner review, hosted CI and replacement candidate authorization are pending.**
 
 **Original audit status (2026-12-27): NOT READY — BLOCKERS REQUIRED RESOLUTION.**
 
@@ -100,7 +100,7 @@ The following open issues were verified on GitHub.
 | [#4 Optional photo background removal](https://github.com/hectordoesgorug/BookLedger/issues/4) | NON-BLOCKING | Deferred |
 | [#9 Desktop batch metadata](https://github.com/hectordoesgorug/BookLedger/issues/9) | NON-BLOCKING | Deferred; mobile batch capture is implemented |
 | [#10 Backup merge](https://github.com/hectordoesgorug/BookLedger/issues/10) | NON-BLOCKING | Deferred; restore replaces the library |
-| [#11 Catalog rendering performance](https://github.com/hectordoesgorug/BookLedger/issues/11) | OPEN — PERFORMANCE REVIEW | 50-copy navigation and refresh improvements measured. Native drag repaint delay remains reproducible. Broader collection scaling remains unvalidated. |
+| [#11 Catalog rendering performance](https://github.com/hectordoesgorug/BookLedger/issues/11) | OPEN — PERFORMANCE REVIEW | Viewport rendering measured with 800 copies. Settled native captures render correctly; cold jump loading and native input latency remain acceptance considerations. |
 | [#14 AI-assisted metadata fallback](https://github.com/hectordoesgorug/BookLedger/issues/14) | NON-BLOCKING | Deferred research |
 | [#18 Multiple copy photos and issue details](https://github.com/hectordoesgorug/BookLedger/issues/18) | NON-BLOCKING | Deferred data-model and workflow decision |
 | [#20 SRP sourcing](https://github.com/hectordoesgorug/BookLedger/issues/20) | NON-BLOCKING | Currency support shipped; automated physical-edition SRP sourcing remains unresolved |
@@ -111,7 +111,7 @@ The following open issues were verified on GitHub.
 
 Both original blocker corrections passed local regression and hosted CI 19. Coordinated rc1 preparation and smoke tests passed before the pre-release performance corrections.
 
-- [ ] Review the 50-copy performance results and outstanding native scrollbar repaint delay in [TEST_REPORT.md](../TEST_REPORT.md).
+- [ ] Review the 50-copy and 800-copy performance results, including remaining cold-scrollbar-jump latency, in [TEST_REPORT.md](../TEST_REPORT.md).
 - [ ] Accept the corrected source and establish passing hosted CI.
 - [ ] Separately authorize a replacement candidate containing the accepted source. Preserve all four rc1 files and their recorded hashes.
 - [ ] Complete frozen-package and physical acceptance on the exact replacement assets before publication approval.

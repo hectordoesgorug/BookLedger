@@ -58,6 +58,7 @@ from bookledger.ui.poster_designer import PosterDesigner, create_poster_for_copy
 from bookledger.ui.provider_diagnostic import MetadataProviderTestDialog, MetadataProviderTestPanel
 from bookledger.ui.mobile_app_setup import MobileAppSetupPanel
 from bookledger.ui.catalog_text import catalog_display_title, combined_title, truncate_to_two_lines
+from bookledger.ui.catalog_view import CatalogViewport
 from bookledger.ui.genre_colors import genre_label_colors
 from bookledger.services.mobile_connection import MobileConnectionService
 from bookledger.services.mobile_incoming import MobileIncomingStore
@@ -980,26 +981,18 @@ class BookLedgerApp(_WindowBase):
 
     def _clear_workspace(self):
         # Destroyed page widgets must not remain the active source for a later event.
-        layout_after_id = getattr(self, "_catalog_layout_after_id", None)
-        if layout_after_id is not None:
-            try:
-                self.after_cancel(layout_after_id)
-            except tk.TclError:
-                pass
-        self._catalog_layout_after_id = None
-        self._catalog_pending_layout = None
+        catalog_view = getattr(self, "_catalog_view", None)
+        if catalog_view is not None:
+            catalog_view.close()
+        self._catalog_view = None
         self.tree = None
         self.tree_container = None
         self._sales_strike_overlays = []
         for child in self.workspace.winfo_children():
             child.destroy()
-        self._catalog_card_widgets = []
-        self._catalog_images = []
-        self._catalog_rendered_rows = {}
-        self._catalog_rendered_order = []
         self._catalog_action_buttons = []
         self._catalog_action_states = {}
-        self.catalog_canvas = self.catalog_cards = self._catalog_window = None
+        self.catalog_canvas = None
         self.settings_notebook = None
         self._provider_test_panel = None
         self._mobile_app_setup_panel = None
@@ -1303,61 +1296,8 @@ class BookLedgerApp(_WindowBase):
         self.status_var.set(f"{len(rows)} physical copy/copies shown")
 
     def _build_catalog_grid(self, parent):
-        self.catalog_canvas = tk.Canvas(parent, highlightthickness=0, background=self._page_bg)
-        scrollbar = ttk.Scrollbar(parent, orient="vertical", command=self.catalog_canvas.yview)
-        self.catalog_canvas.configure(yscrollcommand=scrollbar.set)
-        scrollbar.pack(side="right", fill="y")
-        self.catalog_canvas.pack(side="left", fill="both", expand=True)
-        self.catalog_cards = ttk.Frame(self.catalog_canvas, style="Workspace.TFrame")
-        self._catalog_window = self.catalog_canvas.create_window((0, 0), window=self.catalog_cards, anchor="nw")
-        canvas = self.catalog_canvas
-        cards = self.catalog_cards
-        window = self._catalog_window
-        wheel_router = getattr(self, "_mousewheel_router", None)
-        if wheel_router is not None:
-            wheel_router.register(canvas, parent)
-        scrollregion = None
-
-        def update_scrollregion(_event):
-            nonlocal scrollregion
-            bounds = canvas.bbox("all")
-            if bounds != scrollregion:
-                canvas.configure(scrollregion=bounds)
-                scrollregion = bounds
-
-        cards.bind("<Configure>", update_scrollregion)
-        self._catalog_card_widgets = []
-        self._catalog_rendered_rows = {}
-        self._catalog_rendered_order = []
-        self._catalog_content_width = None
-        self._catalog_grid_columns = 0
-        self._catalog_layout_after_id = None
-        self._catalog_pending_layout = None
-
-        def resize_canvas(_event):
-            self._queue_catalog_layout(canvas)
-
-        self.catalog_canvas.bind("<Configure>", resize_canvas)
-
-    def _queue_catalog_layout(self, canvas):
-        self._catalog_pending_layout = canvas
-        if self._catalog_layout_after_id is None:
-            self._catalog_layout_after_id = self.after_idle(self._apply_pending_catalog_layout)
-
-    def _apply_pending_catalog_layout(self):
-        self._catalog_layout_after_id = None
-        canvas = self._catalog_pending_layout
-        self._catalog_pending_layout = None
-        if canvas is None:
-            return
-        if canvas is not getattr(self, "catalog_canvas", None):
-            return
-        try:
-            if not canvas.winfo_exists():
-                return
-        except tk.TclError:
-            return
-        self._layout_catalog_cards(canvas.winfo_width())
+        self._catalog_view = CatalogViewport(self, parent)
+        self.catalog_canvas = self._catalog_view.canvas
 
     @staticmethod
     def _catalog_dimensions(dpi):
@@ -1367,73 +1307,63 @@ class BookLedgerApp(_WindowBase):
         return (2 * round(CATALOG_CARD_WIDTH * scale / 2),
                 2 * round(CATALOG_CARD_GAP * scale / 2), (2 * unit, 3 * unit))
 
-    def _layout_catalog_cards(self, available_width):
-        if not self._catalog_card_widgets:
-            return
-        card_width, gap, _ = getattr(self, "_catalog_sizes", BookLedgerApp._catalog_dimensions(96))
-        cell_width = card_width + gap
-        columns = max(1, int(max(available_width, 1) // cell_width))
-        content_width = max(max(available_width, 1), columns * cell_width)
-        canvas = getattr(self, "catalog_canvas", None)
-        window = getattr(self, "_catalog_window", None)
-        if (canvas is not None and window is not None
-                and content_width != getattr(self, "_catalog_content_width", None)):
-            canvas.itemconfigure(window, width=content_width)
-            self._catalog_content_width = content_width
-        prior_columns = self._catalog_grid_columns
-        if columns == prior_columns:
-            return
-        for column in range(max(prior_columns, columns)):
-            self.catalog_cards.grid_columnconfigure(column, weight=0, uniform="")
-        self._catalog_grid_columns = columns
-        for index, card in enumerate(self._catalog_card_widgets):
-            card.grid(row=index // columns, column=index % columns, sticky="nw", padx=gap // 2, pady=gap // 2)
-
     def _render_catalog_cards(self, rows):
-        sizes = BookLedgerApp._catalog_dimensions(self.catalog_canvas.winfo_fpixels("1i"))
-        order = [row["copy_id"] for row in rows]
-        fingerprints = {
-            row["copy_id"]: (dict(row), BookLedgerApp._catalog_photo_revision(
-                BookLedgerApp._catalog_photo_path(self, row)
-            ))
-            for row in rows
-        }
-        if (sizes == getattr(self, "_catalog_sizes", None)
-                and fingerprints == getattr(self, "_catalog_rendered_rows", None)):
-            if order != self._catalog_rendered_order:
-                cards = dict(zip(self._catalog_rendered_order, self._catalog_card_widgets))
-                self._catalog_card_widgets = [cards[copy_id] for copy_id in order]
-                self._catalog_rendered_order = order
-                self._catalog_grid_columns = 0
-                self._queue_catalog_layout(self.catalog_canvas)
-            return
-        for child in self.catalog_cards.winfo_children():
-            child.destroy()
-        self._catalog_card_widgets = []
-        self._catalog_grid_columns = 0
-        self._catalog_sizes = sizes
-        self._catalog_card_widgets, self._catalog_images = self._build_copy_cards(
-            self.catalog_cards, rows, self._catalog_sizes
-        )
-        expected_images = sum(revision is not None for _, revision in fingerprints.values())
-        # Retry a failed decode of an existing file on the next refresh.
-        self._catalog_rendered_rows = (
-            fingerprints if len(self._catalog_images) == expected_images else None
-        )
-        self._catalog_rendered_order = order
-        self._queue_catalog_layout(self.catalog_canvas)
+        self._catalog_view.set_rows(rows)
 
-    def _build_copy_cards(self, parent, rows, sizes, style="CatalogCard.TFrame"):
+    def _ensure_catalog_fonts(self):
+        if not hasattr(self, "_catalog_title_font"):
+            self._catalog_title_font = tkfont.Font(root=self, family="Segoe UI", size=11, weight="bold")
+            self._catalog_genre_font = tkfont.Font(root=self, family="Segoe UI", size=8, weight="bold")
+            self._catalog_author_font = tkfont.Font(root=self, family="Segoe UI", size=9)
+
+    def _measure_catalog_card_height(self, parent, rows, sizes):
+        """Measure representative text shapes, without decoding offscreen covers."""
+        if not rows:
+            return 0
+        self._ensure_catalog_fonts()
+        preview = sizes[2]
+        text_width = preview[0] - 4
+        probe = ttk.Frame(parent)
+        code = ttk.Label(probe, style="CopyDetail.TLabel")
+        ordinal = ttk.Label(probe, style="CopyDetail.TLabel")
+        representatives = {}
+        text_shapes = {}
+        footer_shapes = {}
+        try:
+            for row in rows:
+                texts = (
+                    catalog_display_title(row["title"], row.get("subtitle")),
+                    row["author"], row.get("genre", "") or "Uncategorized",
+                )
+                if texts not in text_shapes:
+                    text_shapes[texts] = tuple(
+                        truncate_to_two_lines(text, width, font.measure).count("\n")
+                        for text, width, font in zip(
+                            texts, (text_width, text_width, text_width - 14),
+                            (self._catalog_title_font, self._catalog_author_font, self._catalog_genre_font),
+                        )
+                    )
+                footer = (row["copy_code"], self._physical_copy_label(row))
+                if footer not in footer_shapes:
+                    code.configure(text=footer[0])
+                    ordinal.configure(text=footer[1])
+                    footer_shapes[footer] = code.winfo_reqwidth() + ordinal.winfo_reqwidth() + 4 > preview[0]
+                shape = (*text_shapes[texts], footer_shapes[footer])
+                representatives.setdefault(shape, row)
+            cards, _ = self._build_copy_cards(
+                probe, representatives.values(), sizes, thumbnail_loader=lambda *_args: None,
+            )
+            return max(int(card.cget("height")) for card in cards)
+        finally:
+            probe.destroy()
+
+    def _build_copy_cards(self, parent, rows, sizes, style="CatalogCard.TFrame", *,
+                          height=None, thumbnail_loader=None):
         """Build equal-height physical-copy cards independently of the page layout."""
         cards, images = [], []
         card_width, _, preview = sizes
         text_width = preview[0] - 4
-        if not hasattr(self, "_catalog_title_font"):
-            self._catalog_title_font = tkfont.Font(
-                root=self, family="Segoe UI", size=11, weight="bold"
-            )
-            self._catalog_genre_font = tkfont.Font(root=self, family="Segoe UI", size=8, weight="bold")
-            self._catalog_author_font = tkfont.Font(root=self, family="Segoe UI", size=9)
+        BookLedgerApp._ensure_catalog_fonts(self)
         title_area_height = self._catalog_two_line_height(
             parent, self._catalog_title_font, text_width
         )
@@ -1442,19 +1372,26 @@ class BookLedgerApp(_WindowBase):
         )
         for row in rows:
             card = ttk.Frame(parent, style=style, padding=(card_width - preview[0]) // 2)
+            card._copy_id = row["copy_id"]
+            card._title_area_height = title_area_height
+            card._author_area_height = author_area_height
             cards.append(card)
             art = tk.Frame(card, width=preview[0], height=preview[1], background=self._preview)
             art.pack(pady=(0, 6))
             art.pack_propagate(False)
-            photo_path = BookLedgerApp._catalog_photo_path(self, row)
-            try:
-                image = BookLedgerApp._cached_catalog_thumbnail(self, photo_path, row["status"], preview)
-                photo = ImageTk.PhotoImage(image, master=art)
-                images.append(photo)
-                tk.Label(art, image=photo, bd=0, padx=0, pady=0, highlightthickness=0).place(x=0, y=0)
-            except (OSError, tk.TclError):
-                tk.Label(art, text="Photo Unavailable", background=self._preview, foreground=self._muted).place(relx=0.5, rely=0.5, anchor="center")
+            if thumbnail_loader is not None:
+                thumbnail_loader(art, row, preview)
+            else:
+                photo_path = BookLedgerApp._catalog_photo_path(self, row)
+                try:
+                    image = BookLedgerApp._cached_catalog_thumbnail(self, photo_path, row["status"], preview)
+                    photo = ImageTk.PhotoImage(image, master=art)
+                    images.append(photo)
+                    tk.Label(art, image=photo, bd=0, padx=0, pady=0, highlightthickness=0).place(x=0, y=0)
+                except (OSError, tk.TclError):
+                    tk.Label(art, text="Photo Unavailable", background=self._preview, foreground=self._muted).place(relx=0.5, rely=0.5, anchor="center")
             decoration = self._catalog_thumbnail_indicator(row["status"])
+            card._decoration = decoration
             if decoration == "sold":
                 tk.Label(art, text="SOLD", bg="#b42318", fg="white", font=("Segoe UI", 12, "bold"), padx=10, pady=4).place(relx=0.5, rely=0.5, anchor="center")
             elif decoration == "lock":
@@ -1501,31 +1438,92 @@ class BookLedgerApp(_WindowBase):
                 padx=7,
                 pady=3,
             )
+            genre._catalog_borderwidth = genre.cget("bd")
             round_badge(genre, self._surface)
             genre.pack(anchor="w")
             footer = ttk.Frame(card, style="Card.TFrame")
             footer.pack(fill="x", pady=(6, 0))
             code = ttk.Label(footer, text=row["copy_code"], style="CopyDetail.TLabel")
             ordinal = ttk.Label(footer, text=self._physical_copy_label(row), style="CopyDetail.TLabel")
-            if code.winfo_reqwidth() + ordinal.winfo_reqwidth() + 4 > preview[0]:
+            footer._stacked = code.winfo_reqwidth() + ordinal.winfo_reqwidth() + 4 > preview[0]
+            if footer._stacked:
                 ordinal.pack(anchor="w")
                 code.pack(anchor="w")
             else:
                 code.pack(side="right")
                 ordinal.pack(side="left")
 
-            def bind_card(widget, copy_id=row["copy_id"]):
-                widget.bind("<Double-Button-1>", lambda _event: self.open_copy_details(copy_id))
-                widget.bind("<Button-3>", lambda event: self.show_copy_context_menu(copy_id, event.x_root, event.y_root))
-                for child in widget.winfo_children():
-                    bind_card(child, copy_id)
-            bind_card(card)
+            BookLedgerApp._bind_catalog_card(self, card, card)
         if cards:
-            parent.update_idletasks()
-            height = max(card.winfo_reqheight() for card in cards)
+            if height is None:
+                parent.update_idletasks()
+                height = max(card.winfo_reqheight() for card in cards)
             for card in cards:
                 self._fix_catalog_card_geometry(card, height, card_width)
         return cards, images
+
+    def _bind_catalog_card(self, card, widget):
+        widget.bind("<Double-Button-1>", lambda _event: self.open_copy_details(card._copy_id))
+        widget.bind("<Button-3>", lambda event: self.show_copy_context_menu(card._copy_id, event.x_root, event.y_root))
+        for child in widget.winfo_children():
+            BookLedgerApp._bind_catalog_card(self, card, child)
+
+    def _rebind_catalog_card(self, card, row, sizes):
+        """Reuse the native controls and update their copy-specific content."""
+        card._copy_id = row["copy_id"]
+        art, title_area, author_area, genre, footer = card.winfo_children()
+        label = art._catalog_photo_label
+        label.configure(image="", text="Loading photo…")
+        label._cover = None
+        label.place(x=0, y=0, relx=.5, rely=.5, anchor="center")
+        decoration = self._catalog_thumbnail_indicator(row["status"])
+        if decoration != card._decoration:
+            for child in art.winfo_children():
+                if child is not label:
+                    child.destroy()
+            if decoration == "sold":
+                tk.Label(art, text="SOLD", bg="#b42318", fg="white", font=("Segoe UI", 12, "bold"),
+                         padx=10, pady=4).place(relx=.5, rely=.5, anchor="center")
+            elif decoration == "lock":
+                self._add_not_for_sale_lock(art)
+            for child in art.winfo_children():
+                if child is not label:
+                    BookLedgerApp._bind_catalog_card(self, card, child)
+            card._decoration = decoration
+        text_width = sizes[2][0] - 4
+        for area, text, font, two_line_height in (
+            (title_area, catalog_display_title(row["title"], row.get("subtitle")),
+             self._catalog_title_font, card._title_area_height),
+            (author_area, row["author"], self._catalog_author_font, card._author_area_height),
+        ):
+            text = truncate_to_two_lines(text, text_width, font.measure)
+            height = two_line_height if "\n" in text else 0
+            area.configure(height=height)
+            area.pack_propagate(not height)
+            area.winfo_children()[0].configure(text=text)
+        genre_text = truncate_to_two_lines(
+            row.get("genre", ""), text_width - 14, self._catalog_genre_font.measure
+        ) or "Uncategorized"
+        background, foreground = genre_label_colors(row.get("genre", ""), self.theme_style.theme_use())
+        if (genre.cget("text"), genre.cget("background"), genre.cget("foreground")) != (
+                genre_text, background, foreground):
+            genre.configure(image="", compound="none", text=genre_text, background=background,
+                            foreground=foreground, anchor="w", padx=7, pady=3, bd=genre._catalog_borderwidth)
+            round_badge(genre, self._surface)
+        code, ordinal = footer.winfo_children()
+        code.configure(text=row["copy_code"])
+        ordinal.configure(text=self._physical_copy_label(row))
+        stacked = code.winfo_reqwidth() + ordinal.winfo_reqwidth() + 4 > sizes[2][0]
+        if stacked != footer._stacked:
+            code.pack_forget()
+            ordinal.pack_forget()
+            if stacked:
+                ordinal.pack(anchor="w")
+                code.pack(anchor="w")
+            else:
+                code.pack(side="right")
+                ordinal.pack(side="left")
+            footer._stacked = stacked
 
     @staticmethod
     def _catalog_two_line_height(parent, font, wraplength):
@@ -1633,8 +1631,8 @@ class BookLedgerApp(_WindowBase):
             return None
         return stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
 
-    def _cached_catalog_thumbnail(self, photo_path, status, size):
-        # Only decoded pixels are retained across pages, never Tk image handles.
+    def _catalog_thumbnail_key(self, photo_path, status, size):
+        # Cache mutation occurs exclusively on the Tk thread.
         if not hasattr(self, "_catalog_thumbnail_cache"):
             self._catalog_thumbnail_cache = OrderedDict()
         cache = self._catalog_thumbnail_cache
@@ -1644,14 +1642,30 @@ class BookLedgerApp(_WindowBase):
         for old_key in tuple(cache):
             if old_key[0] == photo_path and old_key[1] != revision:
                 del cache[old_key]
+        return key
+
+    def _catalog_cached_pixels(self, key):
+        cache = self._catalog_thumbnail_cache
         if key in cache:
             cache.move_to_end(key)
             return cache[key]
-        image = self._load_catalog_thumbnail(photo_path, status, size)
+        return None
+
+    def _remember_catalog_thumbnail(self, key, image):
+        photo_path, revision, _size, _sold = key
+        cache = self._catalog_thumbnail_cache
         if revision is not None and revision == BookLedgerApp._catalog_photo_revision(photo_path):
             cache[key] = image
+            cache.move_to_end(key)
             if len(cache) > CATALOG_THUMBNAIL_CACHE_LIMIT:
                 cache.popitem(last=False)
+
+    def _cached_catalog_thumbnail(self, photo_path, status, size):
+        key = BookLedgerApp._catalog_thumbnail_key(self, photo_path, status, size)
+        image = BookLedgerApp._catalog_cached_pixels(self, key)
+        if image is None:
+            image = self._load_catalog_thumbnail(photo_path, status, size)
+            BookLedgerApp._remember_catalog_thumbnail(self, key, image)
         return image
 
     @staticmethod
