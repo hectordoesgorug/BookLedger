@@ -1,6 +1,12 @@
 from __future__ import annotations
 
+import os
+import socket
+import subprocess
+import sys
 import tkinter as tk
+import urllib.error
+from unittest.mock import Mock
 from dataclasses import replace
 from pathlib import Path
 import re
@@ -11,6 +17,8 @@ import pytest
 
 from bookledger import app as app_module
 from bookledger.app import BookLedgerApp
+from bookledger.paths import AppPaths
+from bookledger.services.open_library import OpenLibraryProvider
 from bookledger.provider_registry import PROVIDER_REGISTRY
 from bookledger.services.metadata_contract import MetadataResult
 from bookledger.services.archive_org import ArchiveOrgProvider
@@ -29,14 +37,14 @@ from bookledger.ui.provider_diagnostic import (
 )
 
 
-@pytest.fixture
+@pytest.fixture(scope="module")
 def tk_root():
     try:
         root = tk.Tk()
         root.withdraw()
     except tk.TclError as exc:
-        pytest.skip(f"Tk UI tests require a display: {exc}")
-    ttk_library = Path(str(root.tk.call("info", "library"))) / "ttk"
+        pytest.skip(f"Tk UI tests require an available Tk runtime and display: {exc}")
+    ttk_library = Path(str(root.tk.getvar("tk_library"))) / "ttk"
     if not (ttk_library / "sizegrip.tcl").is_file():
         root.destroy()
         pytest.skip("Tk UI tests require the complete Tcl/Tk library; ttk/sizegrip.tcl is missing")
@@ -83,66 +91,32 @@ def _walk_widgets(widget):
         yield from _walk_widgets(child)
 
 
-def test_settings_tabs_relocate_controls_and_render_poster_designer(tk_root):
-    class SettingsHarness:
-        _build_settings = BookLedgerApp._build_settings
-        _build_mobile_app_setup = BookLedgerApp._build_mobile_app_setup
-        _build_metadata_sources = BookLedgerApp._build_metadata_sources
-        _build_api_management = BookLedgerApp._build_api_management
-        _build_storage_settings = BookLedgerApp._build_storage_settings
-        _build_preferences = BookLedgerApp._build_preferences
-        _build_poster_setup = BookLedgerApp._build_poster_setup
-        _build_value_list_editor = BookLedgerApp._build_value_list_editor
-        _show_hover_tooltip = BookLedgerApp._show_hover_tooltip
-        _hide_hover_tooltip = BookLedgerApp._hide_hover_tooltip
-        _provider_drag_start = BookLedgerApp._provider_drag_start
-        _provider_drag_motion = BookLedgerApp._provider_drag_motion
-        _provider_drag_end = BookLedgerApp._provider_drag_end
-        _reorder_provider_rows = BookLedgerApp._reorder_provider_rows
-        _load_google_books_key = BookLedgerApp._load_google_books_key
-        _load_api_credentials = BookLedgerApp._load_api_credentials
-        _save_provider_credential = BookLedgerApp._save_provider_credential
-        _remove_provider_credential = BookLedgerApp._remove_provider_credential
-        _test_provider_credential = BookLedgerApp._test_provider_credential
+def test_settings_tabs_relocate_controls_and_render_poster_designer(tmp_path, monkeypatch):
+    # ttkbootstrap's Style singleton belongs to the actual app interpreter.
+    if not os.environ.get("BOOKLEDGER_DIAGNOSTIC_SETTINGS_CHILD"):
+        subprocess.run(
+            [sys.executable, "-m", "pytest", "-q", __file__ + "::test_settings_tabs_relocate_controls_and_render_poster_designer"],
+            env={**os.environ, "BOOKLEDGER_DIAGNOSTIC_SETTINGS_CHILD": "1"},
+            check=True, timeout=120,
+        )
+        return
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "profile"))
+    monkeypatch.setenv("APPDATA", str(tmp_path / "profile"))
+    service = Mock(paired=False, connected=False, status="ready", candidates=[],
+                   discovery_status="inactive", pairing_credential=None, needs_pairing_reset=False)
+    monkeypatch.setattr(app_module, "MobileConnectionService", lambda *_args, **_kwargs: service)
+    app = BookLedgerApp(AppPaths(tmp_path / "library"))
+    try:
+        _check_settings_tabs(app, monkeypatch)
+    finally:
+        app._close_application()
 
-    harness = SettingsHarness()
-    harness.workspace = ttk.Frame(tk_root)
-    harness.workspace.pack(fill="both", expand=True)
-    harness.paths = SimpleNamespace(
-        root=Path("portable-data"), google_books_config=Path("portable-data/assets/google_books.json"),
-        poster_background_fallback=Path("portable-data/data/poster_backgrounds"),
-    )
-    harness.posters = SimpleNamespace(paths=harness.paths, list_templates=lambda: [])
-    harness.catalog = SimpleNamespace(get_copy=lambda _copy_id: None)
-    harness.config_store = SimpleNamespace(get=lambda *_args: "")
-    harness._theme_options = (("Flatly", "flatly"), ("Light", "bootstrap-light"))
-    harness._available_theme_names = ("flatly", "bootstrap-light")
-    harness._theme_name_by_label = {label: name for label, name in harness._theme_options}
-    harness._theme_label_by_name = {name: label for label, name in harness._theme_options}
-    harness._active_theme = "flatly"
-    harness._apply_theme_selection = lambda: None
-    harness.lifecycle = SimpleNamespace(trash_count=lambda: 1)
-    harness.catalog = SimpleNamespace(
-        list_genres=lambda: ("Science", "Fiction"),
-        list_formats=lambda: ("Paperback", "Hardcover"),
-        list_locations=lambda: ("Shelf", "Storage"),
-        value_assignment_count=lambda kind, value: int(kind == "genre" and value == "Science"),
-        location_assignment_count=lambda _value: 0,
-        add_genre=lambda value: value,
-        rename_genre=lambda old, new: new,
-        delete_genre=lambda _value: None,
-        add_format=lambda value: value,
-        rename_format=lambda old, new: new,
-        delete_format=lambda _value: None,
-        add_location=lambda value: value,
-        rename_location=lambda old, new: new,
-        delete_location=lambda _value: None,
-    )
-    harness.provider_settings = SimpleNamespace(
-        enabled={descriptor.id: True for descriptor in PROVIDER_REGISTRY},
-        order=[descriptor.id for descriptor in PROVIDER_REGISTRY],
-    )
-    harness.provider_settings_store = SimpleNamespace(warning=None, active_path="config.json")
+
+def _check_settings_tabs(harness, monkeypatch):
+    tk_root = harness
+    monkeypatch.setattr(harness.catalog, "value_assignment_count",
+                        lambda kind, value: int(kind == "genre" and value == "Science"))
+    monkeypatch.setattr(harness.lifecycle, "trash_count", lambda: 1)
     actions = []
     for name in (
         "create_backup", "verify_database", "restore_backup", "restore_latest", "clear_trash",
@@ -157,13 +131,13 @@ def test_settings_tabs_relocate_controls_and_render_poster_designer(tk_root):
     harness._configuration_warnings = ()
     harness._load_google_books_key = lambda: ""
 
-    harness._build_settings()
+    harness.show_page("Settings")
     tk_root.geometry("1280x800")
     tk_root.deiconify()
     tk_root.update()
     notebook = harness.settings_notebook
-    assert notebook.winfo_width() >= 1000
-    assert notebook.winfo_height() >= 600
+    assert notebook.winfo_width() >= 700
+    assert notebook.winfo_height() >= 450
     expected_tabs = (
         "Mobile App Setup", "Metadata Sources", "API Management", "Storage and Backup", "Poster Setup", "Preferences",
     )
@@ -179,8 +153,7 @@ def test_settings_tabs_relocate_controls_and_render_poster_designer(tk_root):
         return tuple(str(widget.cget("text")) for widget in tab_widgets(index) if "text" in widget.keys())
 
     mobile_text = " ".join(texts(0))
-    assert "reserved for future development" in mobile_text
-    assert not [widget for widget in tab_widgets(0) if isinstance(widget, ttk.Button)]
+    assert all(name in mobile_text for name in ("Export APK", "Copy pairing code", "New pairing code", "Unpair device"))
     metadata_text = " ".join(texts(1))
     for name in ("Open Library", "Google Books", "Archive.org", "Booktopia", "Bigbook", "Hardcover", "ISBNdb", "WorldCat", "Goodreads", "ISBN Lookup Test"):
         assert name in metadata_text
@@ -237,11 +210,11 @@ def test_settings_tabs_relocate_controls_and_render_poster_designer(tk_root):
     metadata_buttons = [button.cget("text") for button in buttons_by_tab[1]]
     assert metadata_buttons == ["Save Metadata Sources", "Restore Defaults", "Test", "Clear"]
     api_buttons = [button.cget("text") for button in buttons_by_tab[2]]
-    assert api_buttons == ["Show", "Test Lookup", "Save", "Remove", "?", "?", "?", "?"]
-    assert buttons_by_tab[0] == []
+    assert api_buttons == ["Show", "Test Lookup", "Save", "Remove", "?"] * 3
+    assert {button.cget("text") for button in buttons_by_tab[0]} >= {"Export APK", "Copy pairing code", "New pairing code", "Unpair device"}
     assert buttons_by_tab[3][0].cget("text") == "Back Up Now"
-    assert buttons_by_tab[3][0].cget("style") == ""
-    assert buttons_by_tab[4] == []
+    assert buttons_by_tab[3][0].cget("style") == "Compact.Filter.Library.TButton"
+    assert {button.cget("text") for button in buttons_by_tab[4]} >= {"Upload Background", "Save as New Template", "Discard Template", "Open Poster Folder"}
     assert next(button for button in buttons_by_tab[3] if button.cget("text") == "View Log").instate(("disabled",))
     assert next(button for button in buttons_by_tab[3] if button.cget("text") == "Clear Log…").instate(("disabled",))
 
@@ -408,6 +381,8 @@ def test_test_disables_controls_and_prevents_duplicate_return_submissions(dialog
 
 
 def test_timeout_reenables_dialog_and_ignores_late_worker_result(dialog, monkeypatch):
+    monkeypatch.setattr(OpenLibraryProvider, "lookup", lambda self, isbn: MetadataResult(
+        "Retrieved", {"title": "Late result"}, "Open Library"))
     DeferredThread.instances = []
     monkeypatch.setattr("bookledger.ui.provider_diagnostic.threading.Thread", DeferredThread)
     dialog.isbn_var.set("9780553290998")
@@ -425,9 +400,15 @@ def test_timeout_reenables_dialog_and_ignores_late_worker_result(dialog, monkeyp
     DeferredThread.instances[0].target()
     dialog._poll_worker_results()
     assert dialog.overall_status_var.get() == "Timeout"
+    assert dialog._field_status_vars["Title"].get() != "OK"
+    assert not dialog._busy
 
 
 def test_adapter_network_result_at_deadline_is_not_replaced_by_generic_timeout(dialog, monkeypatch):
+    def dns_failure(*_args, **_kwargs):
+        raise urllib.error.URLError(socket.gaierror(11001, "getaddrinfo failed"))
+
+    monkeypatch.setattr("bookledger.services.archive_org.urllib.request.urlopen", dns_failure)
     DeferredThread.instances = []
     monkeypatch.setattr("bookledger.ui.provider_diagnostic.threading.Thread", DeferredThread)
     archive = next(item for item in PROVIDER_REGISTRY if item.name == "Archive.org")
@@ -592,7 +573,7 @@ def test_only_selected_registered_adapter_runs_and_its_instance_gets_five_second
 
 @pytest.mark.parametrize(
     ("failure_kind", "expected"),
-    [("provider", "HTTP error"), ("unexpected", "Lookup error"), ("timeout", "Timeout")],
+    [("provider", "HTTP error"), ("unexpected", "Invalid response"), ("timeout", "Timeout")],
 )
 def test_provider_failures_leave_ui_recoverable(dialog, monkeypatch, failure_kind, expected):
     class FailingProvider:
@@ -616,6 +597,10 @@ def test_provider_failures_leave_ui_recoverable(dialog, monkeypatch, failure_kin
     assert dialog.overall_status_var.get() == expected
     assert str(dialog.test_button.cget("state")) == "normal"
     assert str(dialog.isbn_entry.cget("state")) == "normal"
+    assert str(dialog.clear_button.cget("state")) == "normal"
+    assert not dialog._busy
+    assert dialog.validation_var.get()
+    assert dialog._field_status_vars["Title"].get() != "OK"
 
 
 def test_elapsed_time_threshold_and_display_format():

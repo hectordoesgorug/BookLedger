@@ -1,10 +1,18 @@
 # Development and release status
 
+## v2.0.0 development — Release-blocking corrections (#91A)
+
+Both release blockers identified by Handover #91 have been corrected and verified locally. Startup respects authoritative Trash membership, retains valid photo bytes and defers pending managed-file operations to existing recovery. Archive and database verification enforce the canonical copy identity and active/Trash association. A [developer-assisted recovery procedure](docs/TRASH_PHOTO_RECOVERY.md) was tested on disposable affected libraries and the two original affected audit archives, preserving original databases, both photographs and archive bytes. Pristine v1.2.0 backups remain restorable.
+
+The provider diagnostic regressions now access the correct Tk resources, exercise the actual Settings application, use injected deadline outcomes and assert the existing Invalid response classification. Independent diagnostic run: **38 passed**. Full pinned desktop regression: **764 passed, 2 skipped, 0 failed**. The skips were intermittent Tk initialization in existing geometry tests, both of which passed separately in fresh processes. All 15 added storage tests passed.
+
+Owner review and separately authorized commit/push followed by hosted CI remain required. Handover #92, candidate versioning, packaging and publication remain gated. See [TEST_REPORT.md](TEST_REPORT.md) and the [release-readiness checklist](docs/RELEASE_CHECKLIST_v2.0.0.md).
+
 ## v2.0.0 development — Release readiness audit
 
-**Not ready for release candidate preparation.** The desktop visual refinement was accepted by the owner. At clean baseline `7ab8218ed004309e97149f25a0df9c61284ce6fa`, both hosted CI jobs passed, and local full desktop regression passed with 732 tests and 19 skips in both the active and pinned dependency environments. The Android regression passed all 169 tests.
+**Original audit decision: not ready for release candidate preparation.** The desktop visual refinement was accepted by the owner. At clean baseline `7ab8218ed004309e97149f25a0df9c61284ce6fa`, both hosted CI jobs passed, and local full desktop regression passed with 732 tests and 19 skips in both the active and pinned dependency environments. The Android regression passed all 169 tests.
 
-The audit established a data integrity blocker: startup legacy-photo canonicalization rewrites a correctly trashed copy's reference to the active photos directory, leaves the Trash entry and original trash photograph, prevents Undo Delete, and creates an inconsistency accepted by archive verification. This occurs on both the current source and the v1.2.0 tag. The provider diagnostic test fixture also incorrectly searches the Tcl library for Tk resources, masking stale and nondeterministic tests. The corrective work and verification requirements are in the [v2.0.0 release-readiness checklist](docs/RELEASE_CHECKLIST_v2.0.0.md), with detailed results in [TEST_REPORT.md](TEST_REPORT.md).
+The audit established a data integrity blocker: startup legacy-photo canonicalization rewrites a correctly trashed copy's reference to the active photos directory, leaves the Trash entry and original trash photograph, prevents Undo Delete, and creates an inconsistency accepted by archive verification. This occurred on both the audit baseline source and the v1.2.0 tag. The provider diagnostic test fixture also incorrectly searches the Tcl library for Tk resources, masking stale and nondeterministic tests. The corrective work and verification requirements are in the [v2.0.0 release-readiness checklist](docs/RELEASE_CHECKLIST_v2.0.0.md), with detailed results in [TEST_REPORT.md](TEST_REPORT.md).
 
 Versioning, packaging and publication remain pending.
 

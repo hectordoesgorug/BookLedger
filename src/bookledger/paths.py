@@ -207,44 +207,75 @@ class AppPaths:
 
     def migrate_legacy_photos(self, db) -> None:
         """Canonicalize old referenced photos only after their bytes are copied safely."""
-        from bookledger.services.photos import PhotoService
+        from bookledger.services.photos import PhotoService, canonical_photo_reference, managed_photo_error
 
         photo_service = PhotoService(self.photos, self.trash)
-        with db.connect() as conn:
-            rows = conn.execute("SELECT id,photo_path FROM copies ORDER BY id").fetchall()
-        for row in rows:
-            copy_id = int(row["id"])
-            expected = f"photos/{copy_id}.jpg"
-            if row["photo_path"] == expected and (self.photos / f"{copy_id}.jpg").is_file():
-                continue
-            raw = Path(str(row["photo_path"]))
-            source = raw if raw.is_absolute() else self.data / raw
-            source = source.resolve()
-            try:
-                source.relative_to(self.data.resolve())
-            except ValueError as exc:
-                raise RuntimeError(f"Copy ID {copy_id} references a photo outside portable data: {row['photo_path']}") from exc
-            if not source.is_file():
-                raise RuntimeError(f"Copy ID {copy_id} references a missing legacy photo: {source}")
+        data = self.data.resolve()
+        with db.operation_guard():
             with db.connect() as conn:
-                pending = conn.execute("SELECT 1 FROM storage_operations WHERE operation='migrate' AND copy_id=?", (copy_id,)).fetchone()
-            if pending:
-                continue
-            target = self.photos / f"{copy_id}.jpg"
-            if target.exists():
-                raise RuntimeError(f"Cannot migrate Copy ID {copy_id}; canonical photo path already exists: {target}")
-            staged = photo_service.import_and_compress(source)
-            with db.connect() as conn:
-                conn.execute("INSERT INTO storage_operations(operation,copy_id,source_path,target_path,state) VALUES('migrate',?,?,?,'prepared')",
-                             (copy_id, staged.relative_to(self.data).as_posix(), expected))
-            try:
-                photo_service.install(copy_id, staged)
+                rows = conn.execute("""
+                    SELECT c.id,c.photo_path,
+                           EXISTS(SELECT 1 FROM trash_entries t WHERE t.copy_id=c.id) AS trashed,
+                           EXISTS(SELECT 1 FROM storage_operations o WHERE o.copy_id=c.id) AS pending
+                    FROM copies c ORDER BY c.id
+                """).fetchall()
+
+            # Check every unjournaled copy before changing any legacy reference.
+            # Pending file moves may legitimately have only their destination.
+            canonical_owners = {
+                data / canonical_photo_reference(row["id"], trashed=bool(row["trashed"])): row["id"]
+                for row in rows
+            }
+            migrations = []
+            for row in rows:
+                if row["pending"]:
+                    continue
+                copy_id = int(row["id"])
+                trashed = bool(row["trashed"])
+                expected = canonical_photo_reference(copy_id, trashed=trashed)
+                target = data / expected
+                opposite = data / canonical_photo_reference(copy_id, trashed=not trashed)
+                if opposite.exists() or opposite.is_symlink():
+                    raise RuntimeError(
+                        f"Copy ID {copy_id} has an unexpected {'active' if trashed else 'Trash'} photo; "
+                        "preserve all files and review the Trash/photo recovery procedure."
+                    )
+                if row["photo_path"] == expected:
+                    error = managed_photo_error(data, copy_id, expected, trashed=trashed)
+                    if error:
+                        raise RuntimeError(error)
+                    continue
+                raw = Path(str(row["photo_path"]))
+                source = (raw if raw.is_absolute() else data / raw).resolve()
+                folder = target.parent
+                if folder.resolve() != folder or not source.is_relative_to(folder):
+                    raise RuntimeError(
+                        f"Copy ID {copy_id} references a photo outside its {'Trash' if trashed else 'active'} "
+                        f"managed directory: {row['photo_path']!r}. Preserve files and review recovery."
+                    )
+                if not source.is_file():
+                    raise RuntimeError(f"Copy ID {copy_id} references a missing legacy photo: {source}")
+                if source in canonical_owners and canonical_owners[source] != copy_id:
+                    raise RuntimeError(f"Copy ID {copy_id} references another copy's canonical photo: {source}")
+                if target.resolve() != target or ((target.exists() or target.is_symlink()) and source != target):
+                    raise RuntimeError(f"Cannot migrate Copy ID {copy_id}; conflicting canonical photo: {target}")
+                migrations.append((copy_id, trashed, expected, source, target))
+
+            for copy_id, trashed, expected, source, target in migrations:
+                if source == target:
+                    # An old absolute or differently spelled path already refers
+                    # to the canonical file. Normalize only the reference.
+                    with db.connect() as conn:
+                        conn.execute("UPDATE copies SET photo_path=? WHERE id=?", (expected, copy_id))
+                    continue
+                staged = photo_service.stage_legacy_photo(source)
                 with db.connect() as conn:
-                    conn.execute("BEGIN IMMEDIATE")
+                    conn.execute("INSERT INTO storage_operations(operation,copy_id,source_path,target_path,state) VALUES('migrate',?,?,?,'prepared')",
+                                 (copy_id, staged.relative_to(data).as_posix(), expected))
+                photo_service.install(copy_id, staged, trashed=trashed)
+                with db.connect() as conn:
                     conn.execute("UPDATE copies SET photo_path=? WHERE id=?", (expected, copy_id))
                     conn.execute("DELETE FROM storage_operations WHERE operation='migrate' AND copy_id=?", (copy_id,))
-            except Exception:
-                raise
 
     def finalize_legacy_migration(self) -> Path | None:
         """Retain the verified legacy tree under a recovery name to prevent reimport."""

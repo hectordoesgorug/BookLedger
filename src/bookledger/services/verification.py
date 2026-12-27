@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from bookledger.db.database import Database
+from bookledger.services.photos import managed_photo_error
 
 
 @dataclass(frozen=True)
@@ -47,18 +48,10 @@ class VerificationService:
                     errors.append(f"Copy ID {copy_id} has an unsafe photo path: {photo!r}.")
                     continue
                 is_trash = bool(conn.execute("SELECT 1 FROM trash_entries WHERE copy_id=?", (copy_id,)).fetchone())
-                if is_trash:
-                    referenced_trash.add(candidate)
-                    expected = (self.data_dir / "trash" / f"{copy_id}.jpg").resolve()
-                    if candidate != expected:
-                        errors.append(f"Trashed Copy ID {copy_id} has non-canonical path {photo!r}.")
-                else:
-                    referenced_active.add(candidate)
-                    expected = (self.data_dir / "photos" / f"{copy_id}.jpg").resolve()
-                    if candidate != expected:
-                        errors.append(f"Active Copy ID {copy_id} has non-canonical path {photo!r}.")
-                if not candidate.is_file():
-                    errors.append(f"Copy ID {copy_id} photo is missing: {candidate}")
+                (referenced_trash if is_trash else referenced_active).add(candidate)
+                error = managed_photo_error(self.data_dir, copy_id, photo, trashed=is_trash)
+                if error:
+                    errors.append(error)
             shared = conn.execute("SELECT photo_path,GROUP_CONCAT(id) ids,COUNT(*) n FROM copies GROUP BY photo_path HAVING COUNT(*)>1").fetchall()
             for row in shared:
                 warnings.append(f"Shared photo reference ({row['ids']}): {row['photo_path']}")

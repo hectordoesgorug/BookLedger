@@ -1,33 +1,46 @@
 # BookLedger v2.0.0 release-readiness checklist
 
-**Audit status (2026-12-27): NOT READY — BLOCKERS REQUIRE RESOLUTION.**
+**Current status (Handover #91A, 2026-12-27): both blockers corrected and verified locally. Candidate preparation awaits review and hosted CI.**
+
+**Original audit status (2026-12-27): NOT READY — BLOCKERS REQUIRED RESOLUTION.**
 
 The owner accepted desktop visual refinement. This audit evaluated the development source at `7ab8218ed004309e97149f25a0df9c61284ce6fa` on `main`, synchronized with `origin/main`. [Hosted CI run 17](https://github.com/hectordoesgorug/BookLedger/actions/runs/52005599645) succeeded in both jobs. [v1.2.0](https://github.com/hectordoesgorug/BookLedger/releases/tag/v1.2.0) is the latest published stable release. Version declarations remain desktop `1.2.0` and Android `1.2.0+3`.
 
 This checklist records readiness for subsequent candidate versioning and packaging. No new candidate or production device installation was performed. See [TEST_REPORT.md](../TEST_REPORT.md) for commands, results, fixtures and evidence limits.
 
-## 1. Release blockers
+## 1. Release blockers identified in Handover #91
 
 ### BLOCKER A — Trash integrity on application startup and backup validation
 
-- [ ] Correct startup canonicalization in `AppPaths.migrate_legacy_photos` and its interaction with the Trash lifecycle and pending storage operations. The method currently iterates all copies and constructs `photos/{id}.jpg` regardless of Trash membership. It runs during ordinary application startup, even without a legacy directory.
-- [ ] Preserve already-canonical active and trashed copies, including their photo bytes, stable identities, Trash metadata and sale histories. Review pending operations and provide a non-destructive recovery procedure for affected copies and archives; preserve both files when their relationship or contents are ambiguous.
-- [ ] Correct or explicitly recover inconsistent archived active/Trash photo relationships in isolated archive staging. `BackupService._validate_staged` currently accepts any safe referenced photo under `photos/` or `trash/` if present, without checking Trash membership or canonical path agreement.
-- [ ] Add regressions covering trash → close → startup → database verification → Undo Delete, legacy photo migration, affected-copy recovery, and rejection or authorized recovery of an inconsistent snapshot. Verify pristine v1.2.0 backups and post-repair backup/restore, and run the full pinned desktop suite and hosted CI.
+- [x] Correct startup canonicalization in `AppPaths.migrate_legacy_photos` and its interaction with the Trash lifecycle and pending storage operations. The method at the audit baseline iterated all copies and constructs `photos/{id}.jpg` regardless of Trash membership. It ran during ordinary application startup, even without a legacy directory.
+- [x] Preserve already-canonical active and trashed copies, including their photo bytes, stable identities, Trash metadata and sale histories. Review pending operations and provide a non-destructive recovery procedure for affected copies and archives; preserve both files when their relationship or contents are ambiguous.
+- [x] Correct or explicitly recover inconsistent archived active/Trash photo relationships in isolated archive staging. `BackupService._validate_staged` previously accepted any safe referenced photo under `photos/` or `trash/` if present, without checking Trash membership or canonical path agreement.
+- [x] Add regressions covering trash → close → startup → database verification → Undo Delete, legacy photo migration, affected-copy recovery, and rejection or authorized recovery of an inconsistent snapshot. Verify pristine v1.2.0 backups and post-repair backup/restore, and run the full pinned desktop suite.
+- [ ] Run and review hosted CI after an authorized commit and push.
 
 **Evidence:** a fixture made with the exact published v1.2.0-tagged source contained five physical copies (including one in Trash), a valid backup, photographs, two sale records, settings and a poster. The current service layer could open and restore the pristine fixture, preserving records and media. The actual application startup then changed the correctly trashed copy's stored path from `trash/{id}.jpg` to `photos/{id}.jpg` and left both photographs and the Trash entry. Database verification reported a noncanonical trashed-copy path and two unreferenced files. Undo Delete raised `FileExistsError` for the unexpected active photo. The archive verifier accepted the affected snapshot, and a restore of that snapshot reproduced the invalid library. Restoring a pristine pre-startup archive returned a valid library at the service level.
 
-The defect was independently reproduced using both current and v1.2.0-tagged source. Files and records used in the reproductions are disposable. No production data repair was attempted.
+The defect was independently reproduced using both the pre-correction development source and v1.2.0-tagged source. Files and records used in the reproductions are disposable. No production data repair was attempted.
 
 ### BLOCKER B — Provider diagnostic regression coverage
 
-- [ ] Correct the diagnostic Tk fixture in `tests/test_provider_diagnostic.py` to inspect the actual Tk library (`tk_library`) rather than the Tcl runtime directory from `info library`. Keep genuine runtime initialization failures separately identified.
-- [ ] Bring the outdated Settings harness and assertions into agreement with the current application. The probe fails because `SettingsHarness` lacks `_mousewheel_router`; subsequent harness behavior and coverage need review against current Settings requirements.
-- [ ] Make the deadline and late-result tests deterministic by injecting a provider/network outcome. The existing deadline test calls the live Archive.org adapter but expects a DNS error; the live lookup succeeded in this audit. A separately mocked DNS failure at the same boundary passed the original assertion.
-- [ ] Reconcile the contradictory unexpected-result expectations: the current diagnostic contract and its pure test specify **Invalid response**, while an older UI test expects **Lookup error** for the same failure kind. Preserve meaningful failure and control recovery assertions.
-- [ ] Execute the corrected diagnostic suite and full pinned desktop regression without the erroneous fixture skip. Investigate actual environment skips and review hosted results.
+- [x] Correct the diagnostic Tk fixture in `tests/test_provider_diagnostic.py` to inspect the actual Tk library (`tk_library`) rather than the Tcl runtime directory from `info library`. Keep genuine runtime initialization failures separately identified.
+- [x] Bring the outdated Settings harness and assertions into agreement with the current application. The probe fails because `SettingsHarness` lacks `_mousewheel_router`; subsequent harness behavior and coverage need review against current Settings requirements.
+- [x] Make the deadline and late-result tests deterministic by injecting a provider/network outcome. The earlier deadline test called the live Archive.org adapter but expected a DNS error; the live lookup succeeded in this audit. A separately mocked DNS failure at the same boundary passed the original assertion.
+- [x] Reconcile the contradictory unexpected-result expectations: the current diagnostic contract and its pure test specify **Invalid response**, while an older UI test expected **Lookup error** for the same failure kind. Preserve meaningful failure and control recovery assertions.
+- [x] Execute the corrected diagnostic suite and full pinned desktop regression without the erroneous fixture skip. Investigate actual environment skips.
+- [ ] Review hosted diagnostic regression results.
 
 **Evidence:** both unmodified full suites passed 732, skipped 19 and failed 0. In an ignored copy of the diagnostic test with only the fixture path corrected, 34 passed, 3 failed and 1 skipped. The remaining provider-change case passed separately in a fresh process. The three failures described above are test infrastructure/expectation defects, with no corresponding application failure demonstrated. The tracked tests were left unchanged for a separately authorized correction.
+
+### Handover #91A corrective evidence
+
+Local corrections were implemented from clean commit `0d6a37ca6b3b178baed3a8b7205a60e0e02ca570` on `main`, with [hosted CI run 18](https://github.com/hectordoesgorug/BookLedger/actions/runs/52033883464) passing before the changes.
+
+- **Blocker A, local resolution:** startup uses authoritative Trash membership and skips journaled copies for existing storage recovery. Valid managed photo bytes and identities survive actual startup, Undo Delete and restart. The shared verifier rejects inconsistent paths and conflicting counterpart photos. The pristine v1.2.0 archive restores successfully. Both prior affected audit archives were rejected and recovered only on isolated copies, retaining original archive hashes and comparing all fixture tables and managed media to the pristine source. See [Trash photo recovery](TRASH_PHOTO_RECOVERY.md).
+- **Blocker B, local resolution:** the diagnostic fixture reads `tk_library` and reuses one Tk interpreter. The Settings test opens the real application in an isolated process, deadline outcomes are injected, and unexpected responses match the established Invalid response contract. All 38 diagnostic tests passed independently and in the full run.
+- **Full pinned desktop suite:** 764 passed, 2 skipped, 0 failed. All 15 new storage-integrity tests passed. The two skips were existing unrelated geometry tests with transient Tk resource initialization failures. Both passed individually in fresh processes; the full-run skip count remains unchanged. The exact counts, independent checks and limitations are in [TEST_REPORT.md](../TEST_REPORT.md).
+- **Gate:** local corrective evidence is available for owner review. Hosted CI on the correction commit and owner acceptance remain required before Handover #92.
 
 ## 2. Baseline and environment
 
@@ -42,12 +55,12 @@ The defect was independently reproduced using both current and v1.2.0-tagged sou
 
 | Area | Current evidence | Remaining disposition |
 | --- | --- | --- |
-| Desktop | 732 passed, 19 skipped, 0 failed on both active and pinned environments; focused pinned suite 345 passed | Blockers A and B; two intermittent sidebar cases in each full run passed independently |
+| Desktop | Original audit: 732 passed, 19 skipped on both environments; #91A pinned suite: 764 passed, 2 skipped, 0 failed; diagnostics 38 passed | Hosted CI on corrections and owner review; remaining intermittent Tk initialization skips documented |
 | Catalog, acquisition, sales, reporting | Disposable regression coverage, including authenticated localhost capture batches, copy identity, ordinals, valuation, voids and currency | RC validation on exact frozen binaries |
-| Backup, storage | Pristine v1.2.0 fixture verified and restored at service level; startup Trash/accepted invalid snapshot defect reproduced | BLOCKER A |
+| Backup, storage | #91 reproduced the startup and archive defect; #91A verified current-source startup/Undo Delete, pristine v1.2.0 restore, rejection and isolated recovery of the affected archives | Exact candidate package upgrade/restore validation |
 | Poster, preferences | Native active-only library startup and subsequent restart retained settings, photo hashes and byte-identical poster output | RC validation on exact packages |
 | Visual and input | Owner acceptance recorded; 12 targeted native captures at 96 physical DPI, 1280×850, 1000×650, 960×700 forms, both sidebar configurations. Enabled and disabled native menu hover observed, including `(Current)` marker; Ctrl+F, modal Escape and focus restoration verified. All ten combinations also covered by the main-page regression and prior visual review | RC validation for physical 125/150/175/200% scaling with owner coordination and exact package |
-| Providers | Open Library retrieved metadata; Archive.org and Booktopia had partial/missing results and successful samples; Google Books keyless lookup rate-limited; absent Hardcover/Bigbook credentials correctly classified. Existing fallback and manual-value tests passed | BLOCKER B for automated diagnostic assurance. Live provider availability and credentialed checks are non-blocking limitations |
+| Providers | Open Library retrieved metadata; Archive.org and Booktopia had partial/missing results and successful samples; Google Books keyless lookup rate-limited; absent Hardcover/Bigbook credentials correctly classified. Existing fallback and manual-value tests passed | Diagnostic automated blocker corrected locally in #91A; live provider availability and credentialed checks are non-blocking limitations |
 | Android | Enforced lockfile resolved; all 169 Flutter tests passed; 40 files formatted with zero changes; analysis exit 0 under `--no-fatal-infos`, 21 informational Material import deprecations | RC validation on isolated physical device and exact production-signed APK; infos are non-blocking |
 | Update system | Automated Windows/Dart selection, download, checksum and installer-interface tests passed; synthetic exact v2.0.0 names accepted on both platforms; live latest-release check returned v1.2.0 | POST-RELEASE positive native update from v1.2.0; Issue #22 remains open |
 
@@ -95,4 +108,4 @@ The following open issues were verified on GitHub.
 
 ## Decision
 
-Resolve both blockers and review the corrected regression evidence before candidate versioning and packaging. Release preparation remains pending separate authorization.
+Both blocker corrections have passed local regression. Review the corrective changes and authorize commit/push separately, then review hosted CI. Candidate versioning and packaging remain gated on Handover #92 approval.

@@ -14,6 +14,7 @@ from pathlib import Path, PurePosixPath
 import re
 
 from bookledger.db.database import SCHEMA_VERSION, Database
+from bookledger.services.photos import managed_photo_error
 
 
 class BackupService:
@@ -203,11 +204,28 @@ class BackupService:
             finally:
                 preflight.close()
             if 1 <= version < SCHEMA_VERSION:
-                Database(db_path)  # Apply the project's sequential migrations in the isolated stage.
+                legacy_db = Database(db_path)  # Apply sequential migrations in the isolated stage.
             elif version != SCHEMA_VERSION:
                 return False, f"Unsupported database schema version: {version}"
         except Exception as exc:
             return False, f"Database migration failed: {type(exc).__name__}."
+        if version < SCHEMA_VERSION:
+            # Older supported archives may use legacy photo names. Normalize
+            # only within the isolated stage, retaining the original photo and
+            # rejecting ambiguous or cross-directory references.
+            from bookledger.paths import AppPaths
+
+            try:
+                with legacy_db.connect() as conn:
+                    if conn.execute("SELECT 1 FROM storage_operations LIMIT 1").fetchone():
+                        return False, "The database has an unfinished managed-file operation. Resolve it before backing up or restoring."
+                    for copy_id, photo_path in conn.execute("SELECT id,photo_path FROM copies"):
+                        path = PurePosixPath(str(photo_path).replace("\\", "/"))
+                        if path.is_absolute() or ".." in path.parts or not path.parts or path.parts[0] not in ("photos", "trash"):
+                            return False, f"Copy ID {copy_id} refers to an unsafe managed-photo path."
+                AppPaths(stage).migrate_legacy_photos(legacy_db)
+            except (OSError, ValueError, RuntimeError, sqlite3.DatabaseError) as exc:
+                return False, f"Legacy managed-photo migration could not be verified: {exc}"
         conn = sqlite3.connect(f"{db_path.as_uri()}?mode=ro", uri=True)
         try:
             result = conn.execute("PRAGMA integrity_check").fetchone()
@@ -224,13 +242,17 @@ class BackupService:
                 return False, "The database is missing required BookLedger tables."
             if conn.execute("SELECT 1 FROM storage_operations LIMIT 1").fetchone():
                 return False, "The database has an unfinished managed-file operation. Resolve it before backing up or restoring."
-            for photo_path, in conn.execute("SELECT photo_path FROM copies"):
+            for copy_id, photo_path, trashed in conn.execute("""
+                SELECT c.id,c.photo_path,
+                       EXISTS(SELECT 1 FROM trash_entries t WHERE t.copy_id=c.id)
+                FROM copies c ORDER BY c.id
+            """):
                 path = PurePosixPath(str(photo_path).replace("\\", "/"))
                 if path.is_absolute() or ".." in path.parts or not path.parts or path.parts[0] not in ("photos", "trash"):
-                    return False, "A copy refers to an unsafe managed-photo path."
-                candidate = stage / "data" / path
-                if not candidate.is_file():
-                    return False, "A copy refers to a missing managed photo."
+                    return False, f"Copy ID {copy_id} refers to an unsafe managed-photo path."
+                error = managed_photo_error(stage / "data", copy_id, photo_path, trashed=bool(trashed))
+                if error:
+                    return False, error
             for background_ref, in conn.execute("SELECT background_ref FROM poster_templates"):
                 relative = PurePosixPath(str(background_ref))
                 if relative.is_absolute() or ".." in relative.parts or "\\" in str(background_ref):

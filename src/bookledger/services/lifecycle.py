@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 
 from bookledger.db.database import Database
-from bookledger.services.photos import PhotoService
+from bookledger.services.photos import PhotoService, canonical_photo_reference
 
 
 class CopyLifecycleService:
@@ -120,9 +120,22 @@ class CopyLifecycleService:
                         raise FileNotFoundError("Replacement photo and canonical photo are both missing")
                     self._finish_operation(op["id"])
                 elif op["operation"] == "migrate":
+                    with self.db.connect() as conn:
+                        row = conn.execute("""
+                            SELECT EXISTS(SELECT 1 FROM trash_entries t WHERE t.copy_id=c.id)
+                            FROM copies c WHERE c.id=?
+                        """, (copy_id,)).fetchone()
+                    if row is None:
+                        raise ValueError("Migration references a missing physical copy")
+                    trashed = bool(row[0])
+                    expected = canonical_photo_reference(copy_id, trashed=trashed)
+                    if op["target_path"] != expected or target != self.data_dir / expected:
+                        raise ValueError("Migration target disagrees with active/Trash membership; preserve files and review recovery")
+                    opposite = self.data_dir / canonical_photo_reference(copy_id, trashed=not trashed)
+                    if opposite.exists() or opposite.is_symlink():
+                        raise FileExistsError("Unexpected active or Trash photo exists; preserve both and review recovery")
                     if source and source.is_file() and target and not target.exists():
-                        target.parent.mkdir(parents=True, exist_ok=True)
-                        source.replace(target)
+                        self.photos.install(copy_id, source, trashed=trashed)
                     elif source and source.exists() and target and target.exists():
                         raise FileExistsError("Both staged and canonical migration photos exist")
                     elif not (target and target.is_file()):

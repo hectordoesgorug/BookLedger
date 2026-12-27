@@ -1218,3 +1218,52 @@ Current GitHub release metadata returned v1.2.0 and all four published asset nam
 Both Windows PyInstaller specs (one-file and one-folder), portable staging script, asset and notice collection, source-external Zeroconf mechanism and Android release signing configuration were inspected. Pinned PyInstaller Tcl/Tk introspection reported runtime availability and 926 data files; its ttkbootstrap hook collects assets. All required package license files, Bootstrap Icons license, Zeroconf COPYING, Tk terms, and current Flutter engine notice file were present. The build script explicitly requires pinned versions in `.venv`; configure that environment before candidate building. Gradle wrapper 9.3.1, Java 25, package identity and external production signing requirements are documented; no private signing material was accessed. Candidate artifact creation, signature continuity, frozen launch, exact runtime resources, archive/checksum generation and isolated physical-device upgrade remain RC validation. No Android source, version declaration, published asset or GitHub issue was changed.
 
 **Not ready for release candidate preparation.** Resolve the startup Trash and archive integrity defect and the tracked diagnostic fixture/coverage defect first. See [RELEASE_CHECKLIST_v2.0.0.md](docs/RELEASE_CHECKLIST_v2.0.0.md) for required resolutions, RC validation, post-release #22 work and deferred issues. The final checkout remains on the original commit with documentation changes only, unstaged, and no staged changes.
+
+## Handover #91A — Release-blocking corrections (December 27, 2026)
+
+### Baseline and scope
+
+Clean local `main` and `origin/main` at `0d6a37ca6b3b178baed3a8b7205a60e0e02ca570`; [hosted CI run 18](https://github.com/hectordoesgorug/BookLedger/actions/runs/52033883464) succeeded before correction. The earlier #91 evidence above remains the historical audit. The checkout used CPython 3.14.6 x64 in `build/ci78-venv`, matching all 11 Windows build dependency pins. Commands below were run from the repository root with `$env:PYTHONPATH=(Resolve-Path src).Path`. In the table, `python` denotes `build/ci78-venv/Scripts/python.exe`.
+
+### Regression outcomes
+
+| Command | Passed | Failed | Skipped | Evidence |
+| --- | ---: | ---: | ---: | --- |
+| `python -m pytest -q --tb=short tests/test_storage_integrity.py -k 'startup_migration_keeps or backup_rejects_affected or startup_defers'` | 0 | 4 | 0 | Before source corrections. Seven deselected. Demonstrated the original startup and archive defects and missing-source handling for interrupted Trash moves. |
+| `python -m pytest -q -ra --tb=short tests/test_storage_integrity.py tests/test_portable_lifecycle.py tests/test_uuid_backup_restore.py` | 34 | 0 | 0 | Initial post-correction storage suite. |
+| `python -m pytest -q -ra --tb=short tests/test_provider_diagnostic.py` | 37 | 0 | 1 | First corrected path/Settings/deadline test run. Transient Tk initialization reported missing `icons.tcl`, present on disk. |
+| Same diagnostic command after reusing one Tk interpreter per module | 38 | 0 | 0 | All diagnostic cases executed. |
+| `python -m pytest -q -ra --tb=short tests/test_storage_integrity.py` | 11 | 2 | 0 | Intermediate added recovery test assertions used `id` instead of `copy_id` in the details result. Corrected test field; both recovery paths passed afterward. |
+| `python -m pytest -q -ra --tb=short -o faulthandler_timeout=30 tests/test_storage_integrity.py tests/test_portable_lifecycle.py tests/test_uuid_backup_restore.py tests/test_provider_diagnostic.py tests/test_main_pages.py` | 75 | 0 | 0 | Native constrained Settings/page regression completed despite a 30-second diagnostic stack dump while awaiting the child process. |
+| `python -m pytest -q -ra --tb=short -o junit_logging=system-out --junitxml=build/audit91a/desktop.xml` | **764** | **0** | **2** | Full pinned desktop suite, 766 collected, 146.97 seconds, 25 existing ttkbootstrap deprecation warnings. Log and JUnit evidence retained in ignored `build/audit91a/`. |
+| `python -m pytest -q -ra --tb=short tests/test_storage_integrity.py tests/test_portable_lifecycle.py tests/test_uuid_backup_restore.py` | 38 | 0 | 0 | Final focused storage run, including 15 new cases with both pending legacy migration target cases. |
+
+The full suite's two skipped cases were existing geometry tests, both from transient Tk initialization failures. The reported missing files (`ttk/sizegrip.tcl` and `ttk/scale.tcl`) exist beneath the actual Tk library. Each case passed independently in a fresh interpreter using these exact commands:
+
+- `python -m pytest -q -ra --tb=short 'tests/test_app_callbacks.py::test_sidebar_footer_fits_with_all_navigation_buttons_at_minimum_window_size[960x700+0+0-1.3333333333333333-flatly]'` — 1 passed.
+- `python -m pytest -q -ra --tb=short 'tests/test_app_callbacks.py::test_catalog_grid_renders_fixed_width_cards_left_aligned_at_responsive_sizes[native-limits]'` — 1 passed.
+- `python -m pytest -q -ra --tb=short tests/test_provider_diagnostic.py::test_provider_change_clears_isbn_field_and_previous_results` — 1 passed, confirming provider-change behavior in isolation.
+
+The separate runs do not alter the recorded full-suite skip count or establish that the environment's intermittent Tk initialization problem has been permanently eliminated. The corrected diagnostic module had zero skips in both its final independent run and the full suite. The real Settings integration runs in a fresh process with isolated portable paths and a mocked mobile listener. It verifies the six tabs, controls, disabled actions, provider selection, callbacks and poster designer with the application's actual mouse-wheel router. Diagnostic network outcomes are deterministic, including injected Archive.org DNS failure during the deadline grace interval and a controlled late successful response suppressed after timeout. The unexpected-result classification follows the existing contract, Invalid response. External live-provider availability remains the separately documented #91 evidence.
+
+### Storage and recovery evidence
+
+The new `tests/test_storage_integrity.py` cases verify preservation of active and trashed managed JPEG hashes during repeated canonicalization and actual application startup, Trash/Undo Delete including copy identity and sale/void history, interrupted Trash/restore moves, legitimate legacy Trash photo conversion, pending legacy migration target validation, missing/conflicting references, affected snapshot rejection, and isolated library/archive recovery followed by verified backup and restore. Recovery fixtures use different JPEG hashes and confirm that a mismatched expected original hash stops before either file moves. The existing interruption/rollback and older schema tests passed.
+
+Supplemental checks used only the ignored synthetic fixture and archive evidence originally generated by #91:
+
+- `python -X utf8 build/audit91/fixture.py verify` — PASS, pristine exact-tag v1.2.0 backup verification and restore, five copies with one Trash entry, complete relevant SQL records, photo/logo/poster hashes, settings, recovery archive, and byte-identical poster export.
+- `python -X utf8 build/audit91a/recover-audit-archives.py` — 2 affected archives rejected by the stricter verifier and recovered in separate disposable working copies. Both affected original and preservation ZIP hashes matched before and after recovery. A newly verified archive restored into a clean library, with every recorded table and managed file hash matching the pristine v1.2.0 fixture. Undo Delete restored the original Trash image bytes.
+- `python -X utf8 build/audit91a/legacy-photo-archive.py` — PASS for two isolated checks: schema-13 archive with a legitimate legacy Trash JPEG name restored, was normalized to the correct canonical path and retained both identical JPEG files; an unsafe traversal-style photo reference was rejected before normalization. Both source ZIP hashes were unchanged.
+
+The procedure is documented in [TRASH_PHOTO_RECOVERY.md](docs/TRASH_PHOTO_RECOVERY.md). Its filesystem preservation route remains usable when ordinary backup rejects an already-inconsistent library. A developer must confirm the original Trash photo and absence of unresolved storage operations before any reference correction. Unknown, missing or conflicting provenance requires preservation and review. No production library or backup repair was attempted.
+
+### Other checks and disposition
+
+- `python -m compileall -q src tests` — exit 0.
+- `python -m pip check` — no broken requirements, exit 0.
+- `build/phase1-tools/actionlint.exe .github/workflows/ci.yml` — exit 0.
+- `git diff --check` — exit 0; Git emitted line-ending conversion notices. Updated documentation reviewed against the coding-documentation-companion skill; repository-relative Markdown file links checked.
+- No application version, Android source, schema version, snapshot format, production library, or existing published asset changed. No release package was built. Android results from #91 are historical. Physical display scaling, exact frozen-package migration and recovery, and physical Android acceptance remain candidate-phase checks. Issue #22 remains open for post-release native update validation.
+
+**Local conclusion:** both release blockers have been corrected and pass their local regression requirements. The work remains unstaged and uncommitted on the #91A baseline. Hosted CI on the corrected commit and owner review are pending separate Git authorization. Handover #92 and candidate preparation remain gated.
