@@ -17,6 +17,8 @@ BookLedger v1.2.0 is the latest published stable release. The [Releases page](ht
 
 See the [v1.2.0 release page](https://github.com/hectordoesgorug/BookLedger/releases/tag/v1.2.0) for release notes and all assets.
 
+The current development source is version 2.0.0, prepared for release-candidate validation. It includes the redesigned desktop interface and storage-integrity corrections described in the repository's draft release notes. v1.2.0 remains the latest published stable release.
+
 ## Features
 
 The Windows desktop app manages bibliographic records and individual physical copies, including photos, condition, location, price, and status. It supports online metadata lookup and manual entry, sales and sales history, reports, copy posters, and portable-library backups. Core inventory work remains available offline.

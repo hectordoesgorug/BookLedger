@@ -1,12 +1,20 @@
 # Development and release status
 
-## v2.0.0 development — Release-blocking corrections (#91A)
+## v2.0.0 release candidate — December 27, 2026
 
-Both release blockers identified by Handover #91 have been corrected and verified locally. Startup respects authoritative Trash membership, retains valid photo bytes and defers pending managed-file operations to existing recovery. Archive and database verification enforce the canonical copy identity and active/Trash association. A [developer-assisted recovery procedure](docs/TRASH_PHOTO_RECOVERY.md) was tested on disposable affected libraries and the two original affected audit archives, preserving original databases, both photographs and archive bytes. Pristine v1.2.0 backups remain restorable.
+**Ready for release-candidate validation.** The desktop version is 2.0.0, Android version is 2.0.0+4, and database schema remains 14. All four candidate assets are staged locally under `dist/v2.0.0-rc1/` with verified SHA-256 values. The published v1.2.0 signing certificate matches the signed candidate. Fresh extraction of both exact Windows packages displayed the redesigned Dashboard and version 2.0.0, initialized an empty schema-14 library and closed normally.
+
+Full pinned desktop regression: 764 passed, 2 skipped, 0 failed. Both skipped geometry cases passed individually. Provider diagnostics: 38 passed. Flutter: 169 passed, 21 existing analyzer infos, zero formatting changes. The [candidate report](docs/RELEASE_CANDIDATE_v2.0.0-rc1.md) records exact asset identities, toolchains and verification limits. [Draft release notes](docs/RELEASE_NOTES_v2.0.0.md) distinguish the desktop changes and the unchanged companion functionality.
+
+The exact staged candidate bytes await physical and frozen-package acceptance. v1.2.0 remains the latest published stable release. Issue #22 remains open for the positive native update after publication of a later eligible stable release.
+
+## v2.0.0 development — Release-blocking corrections
+
+Both release blockers identified during the readiness audit have been corrected and verified locally. Startup respects authoritative Trash membership, retains valid photo bytes and defers pending managed-file operations to existing recovery. Archive and database verification enforce the canonical copy identity and active/Trash association. A [developer-assisted recovery procedure](docs/TRASH_PHOTO_RECOVERY.md) was tested on disposable affected libraries and the two original affected audit archives, preserving original databases, both photographs and archive bytes. Pristine v1.2.0 backups remain restorable.
 
 The provider diagnostic regressions now access the correct Tk resources, exercise the actual Settings application, use injected deadline outcomes and assert the existing Invalid response classification. Independent diagnostic run: **38 passed**. Full pinned desktop regression: **764 passed, 2 skipped, 0 failed**. The skips were intermittent Tk initialization in existing geometry tests, both of which passed separately in fresh processes. All 15 added storage tests passed.
 
-Owner review and separately authorized commit/push followed by hosted CI remain required. Handover #92, candidate versioning, packaging and publication remain gated. See [TEST_REPORT.md](TEST_REPORT.md) and the [release-readiness checklist](docs/RELEASE_CHECKLIST_v2.0.0.md).
+The corrective commit `5ceb1478c22118427b9c8697fcc0fbc3cd785bcc` passed hosted CI run 19. The correction review was accepted, and version 2.0.0 candidate preparation is authorized. Physical package validation and publication remain pending. See [TEST_REPORT.md](TEST_REPORT.md) and the [release-readiness checklist](docs/RELEASE_CHECKLIST_v2.0.0.md).
 
 ## v2.0.0 development — Release readiness audit
 

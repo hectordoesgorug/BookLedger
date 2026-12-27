@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.0.0 — Release candidate (unpublished)
+
+### Desktop
+
+- Redesign the Dashboard, Catalog, Inventory and navigation with responsive layouts, cover-focused cards and acquisition summaries.
+- Add Light and Dark appearance, five persistent accent colors, a collapsible sidebar, themed dialogs and standardized Settings panels.
+- Improve keyboard navigation, global search, Add/Edit forms, Reports, Poster Setup, and Mobile App Setup shortcuts.
+- Preserve canonical photo paths and original image bytes for active and trashed copies at startup. Strengthen backup validation and document safe recovery of previously affected libraries.
+- Correct the provider diagnostic test fixture, Settings integration, deterministic deadline behavior and unexpected-response classification.
+
+### Android and compatibility
+
+- Increase the Android version to `2.0.0+4`, retaining `com.bookledger.mobile` and existing companion functionality.
+- Desktop database schema remains 14. Windows installation remains manual; Android uses the existing system installer.
+- The candidate is pending physical package validation. v1.2.0 remains the latest published stable release.
+
+
 ## 1.2.0 — 2026-11-21
 
 Published as the latest stable release on 2026-11-21. The annotated tag `v1.2.0` targets `3561873822e41c30aaa5445aa37fdaac7a4382c6`; see the [GitHub Release](https://github.com/hectordoesgorug/BookLedger/releases/tag/v1.2.0). Independently verified asset identities are recorded in the [release checklist](docs/RELEASE_CHECKLIST_v1.2.0.md).

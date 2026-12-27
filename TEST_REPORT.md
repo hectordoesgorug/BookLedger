@@ -929,7 +929,7 @@ Clam, Flatly, Light and Dark followed the same arrangement. The acquisition summ
 
 The local gallery includes 12 matched before-and-after pairs, four scrolled views and one refresh capture. The harness and screenshots stay outside version control. Physical Windows scaling above 96 DPI, hosted CI for these edits and owner acceptance remain open.
 
-## Handover #85 — Main pages, Phase 3A
+## Main pages — Phase 3A
 
 Local Windows verification used the repository root and baseline `10de71f`. The six pages retain the native controls and callbacks. Reports and Update share the Dashboard's measured row layout. Settings uses scrollable forms and keeps the poster canvas and palette in their own workspace.
 
@@ -1219,11 +1219,11 @@ Both Windows PyInstaller specs (one-file and one-folder), portable staging scrip
 
 **Not ready for release candidate preparation.** Resolve the startup Trash and archive integrity defect and the tracked diagnostic fixture/coverage defect first. See [RELEASE_CHECKLIST_v2.0.0.md](docs/RELEASE_CHECKLIST_v2.0.0.md) for required resolutions, RC validation, post-release #22 work and deferred issues. The final checkout remains on the original commit with documentation changes only, unstaged, and no staged changes.
 
-## Handover #91A — Release-blocking corrections (December 27, 2026)
+## Release-blocking corrections (December 27, 2026)
 
 ### Baseline and scope
 
-Clean local `main` and `origin/main` at `0d6a37ca6b3b178baed3a8b7205a60e0e02ca570`; [hosted CI run 18](https://github.com/hectordoesgorug/BookLedger/actions/runs/52033883464) succeeded before correction. The earlier #91 evidence above remains the historical audit. The checkout used CPython 3.14.6 x64 in `build/ci78-venv`, matching all 11 Windows build dependency pins. Commands below were run from the repository root with `$env:PYTHONPATH=(Resolve-Path src).Path`. In the table, `python` denotes `build/ci78-venv/Scripts/python.exe`.
+Clean local `main` and `origin/main` at `0d6a37ca6b3b178baed3a8b7205a60e0e02ca570`; [hosted CI run 18](https://github.com/hectordoesgorug/BookLedger/actions/runs/52033883464) succeeded before correction. The earlier readiness audit evidence above remains the historical audit. The checkout used CPython 3.14.6 x64 in `build/ci78-venv`, matching all 11 Windows build dependency pins. Commands below were run from the repository root with `$env:PYTHONPATH=(Resolve-Path src).Path`. In the table, `python` denotes `build/ci78-venv/Scripts/python.exe`.
 
 ### Regression outcomes
 
@@ -1244,13 +1244,13 @@ The full suite's two skipped cases were existing geometry tests, both from trans
 - `python -m pytest -q -ra --tb=short 'tests/test_app_callbacks.py::test_catalog_grid_renders_fixed_width_cards_left_aligned_at_responsive_sizes[native-limits]'` — 1 passed.
 - `python -m pytest -q -ra --tb=short tests/test_provider_diagnostic.py::test_provider_change_clears_isbn_field_and_previous_results` — 1 passed, confirming provider-change behavior in isolation.
 
-The separate runs do not alter the recorded full-suite skip count or establish that the environment's intermittent Tk initialization problem has been permanently eliminated. The corrected diagnostic module had zero skips in both its final independent run and the full suite. The real Settings integration runs in a fresh process with isolated portable paths and a mocked mobile listener. It verifies the six tabs, controls, disabled actions, provider selection, callbacks and poster designer with the application's actual mouse-wheel router. Diagnostic network outcomes are deterministic, including injected Archive.org DNS failure during the deadline grace interval and a controlled late successful response suppressed after timeout. The unexpected-result classification follows the existing contract, Invalid response. External live-provider availability remains the separately documented #91 evidence.
+The separate runs do not alter the recorded full-suite skip count or establish that the environment's intermittent Tk initialization problem has been permanently eliminated. The corrected diagnostic module had zero skips in both its final independent run and the full suite. The real Settings integration runs in a fresh process with isolated portable paths and a mocked mobile listener. It verifies the six tabs, controls, disabled actions, provider selection, callbacks and poster designer with the application's actual mouse-wheel router. Diagnostic network outcomes are deterministic, including injected Archive.org DNS failure during the deadline grace interval and a controlled late successful response suppressed after timeout. The unexpected-result classification follows the existing contract, Invalid response. External live-provider availability remains the separately documented readiness audit evidence.
 
 ### Storage and recovery evidence
 
 The new `tests/test_storage_integrity.py` cases verify preservation of active and trashed managed JPEG hashes during repeated canonicalization and actual application startup, Trash/Undo Delete including copy identity and sale/void history, interrupted Trash/restore moves, legitimate legacy Trash photo conversion, pending legacy migration target validation, missing/conflicting references, affected snapshot rejection, and isolated library/archive recovery followed by verified backup and restore. Recovery fixtures use different JPEG hashes and confirm that a mismatched expected original hash stops before either file moves. The existing interruption/rollback and older schema tests passed.
 
-Supplemental checks used only the ignored synthetic fixture and archive evidence originally generated by #91:
+Supplemental checks used only the ignored synthetic fixture and archive evidence originally generated by the readiness audit:
 
 - `python -X utf8 build/audit91/fixture.py verify` — PASS, pristine exact-tag v1.2.0 backup verification and restore, five copies with one Trash entry, complete relevant SQL records, photo/logo/poster hashes, settings, recovery archive, and byte-identical poster export.
 - `python -X utf8 build/audit91a/recover-audit-archives.py` — 2 affected archives rejected by the stricter verifier and recovered in separate disposable working copies. Both affected original and preservation ZIP hashes matched before and after recovery. A newly verified archive restored into a clean library, with every recorded table and managed file hash matching the pristine v1.2.0 fixture. Undo Delete restored the original Trash image bytes.
@@ -1264,6 +1264,82 @@ The procedure is documented in [TRASH_PHOTO_RECOVERY.md](docs/TRASH_PHOTO_RECOVE
 - `python -m pip check` — no broken requirements, exit 0.
 - `build/phase1-tools/actionlint.exe .github/workflows/ci.yml` — exit 0.
 - `git diff --check` — exit 0; Git emitted line-ending conversion notices. Updated documentation reviewed against the coding-documentation-companion skill; repository-relative Markdown file links checked.
-- No application version, Android source, schema version, snapshot format, production library, or existing published asset changed. No release package was built. Android results from #91 are historical. Physical display scaling, exact frozen-package migration and recovery, and physical Android acceptance remain candidate-phase checks. Issue #22 remains open for post-release native update validation.
+- No application version, Android source, schema version, snapshot format, production library, or existing published asset changed. No release package was built. Android results from the readiness audit are historical. Physical display scaling, exact frozen-package migration and recovery, and physical Android acceptance remain candidate-phase checks. Issue #22 remains open for post-release native update validation.
 
-**Local conclusion:** both release blockers have been corrected and pass their local regression requirements. The work remains unstaged and uncommitted on the #91A baseline. Hosted CI on the corrected commit and owner review are pending separate Git authorization. Handover #92 and candidate preparation remain gated.
+**Local conclusion:** both release blockers have been corrected and pass their local regression requirements. At the conclusion of that regression the changes were unstaged and uncommitted. They were subsequently committed as `5ceb1478c22118427b9c8697fcc0fbc3cd785bcc`; hosted CI run 19 passed and the corrections were accepted for candidate preparation.
+
+
+## v2.0.0-rc1 versioning and package verification — December 27, 2026
+
+The clean local and remote baseline was `5ceb1478c22118427b9c8697fcc0fbc3cd785bcc` on `main`. [Hosted CI run 19](https://github.com/hectordoesgorug/BookLedger/actions/runs/52036742199) completed successfully on the storage and provider-diagnostic corrections. The latest published release remained v1.2.0. The owner confirmed that Android version code 3 was the highest production-signed distributed build. Version declarations were updated to desktop 2.0.0 and Android 2.0.0+4. Schema 14, application ID, source functionality and dependency constraints were retained. The complete [candidate report](docs/RELEASE_CANDIDATE_v2.0.0-rc1.md) includes actual artifact sizes, checksums, build identity and physical-validation limits.
+
+### Windows environment and desktop regression
+
+The following commands ran from the repository root in the existing isolated x64 CPython 3.14.6 environment, matching all eleven `requirements-windows-build.txt` pins. `python` in the commands below denotes `build/ci78-venv/Scripts/python.exe`, with `$env:PYTHONPATH=(Resolve-Path src).Path` for tests. Tk and Tcl each reported 8.6.15.
+
+| Command | Actual result |
+| --- | --- |
+| `python -m pip install --no-deps --no-build-isolation -e .` | Editable distribution installed at 2.0.0, no dependency upgrades |
+| `python -m pytest -q -ra tests/test_release_version.py` | Initial run 2 passed, 1 failed due to a stale ignored source-tree egg-info version taking precedence over the refreshed editable package |
+| `python -c "from setuptools import setup; setup(script_args=['egg_info'])"` and same release-version command | Metadata regenerated successfully; rerun 3 passed, 0 failed, 0 skipped |
+| `python -m pytest -q -ra --tb=short -o junit_logging=system-out --junitxml=build/rc92/desktop.xml` | **764 passed, 2 skipped, 0 failed**, 766 collected, 158.68 seconds, 24 existing ttkbootstrap deprecation warnings |
+| `python -m pytest -q -ra --tb=short tests/test_release_version.py tests/test_portable_packaging.py tests/test_updates.py tests/test_update_archive.py tests/test_update_download.py tests/test_storage_integrity.py tests/test_uuid_backup_restore.py tests/test_portable_lifecycle.py tests/test_provider_diagnostic.py` | **146 passed, 2 skipped, 0 failed**, 148 collected |
+| `python -m pytest -q -ra --tb=short tests/test_provider_diagnostic.py` | **38 passed, 0 skipped, 0 failed** |
+| `python -m compileall -q src tests scripts` | Exit 0 |
+| `python -m pip check` | No broken requirements |
+| `build/phase1-tools/actionlint.exe .github/workflows/ci.yml` | Exit 0 |
+| `git diff --check` | Exit 0 (line-ending conversion notices only) |
+
+The full-suite transient Tcl/Tk initialization skips reported `button.tcl` and `init.tcl` load errors. Both skipped geometry cases passed separately in fresh processes:
+
+- `python -m pytest -q -ra --tb=short 'tests/test_app_callbacks.py::test_sidebar_footer_fits_with_all_navigation_buttons_at_minimum_window_size[1000x650+0+0-1.3333333333333333-flatly]'` — 1 passed.
+- `python -m pytest -q -ra --tb=short 'tests/test_app_callbacks.py::test_sidebar_footer_fits_with_all_navigation_buttons_at_minimum_window_size[960x700+0+0-1.3333333333333333-clam]'` — 1 passed.
+
+The focused suite's two transient Tk initialization skips involved update-page coverage (`tk.tcl` and `ttk/menubutton.tcl`). Both variants of the parametrized test were checked, along with the page cancellation test, in separate invocations:
+
+- `python -m pytest -q -ra --tb=short 'tests/test_updates.py::test_update_page_reports_verified_download_and_storage_location[Portable]'` — 1 passed.
+- `python -m pytest -q -ra --tb=short 'tests/test_updates.py::test_update_page_reports_verified_download_and_storage_location[Fallback]'` — 1 passed.
+- `python -m pytest -q -ra --tb=short tests/test_updates.py::test_leaving_page_cancels_download_and_removes_its_poll` — 1 passed.
+
+These independent reruns do not alter either suite's historical skip count. The intermittent Tk initialization limitation remains tracked.
+
+### Android environment, release and regression
+
+Commands ran in `mobile/` with Flutter 3.50.0, Dart 3.14.0, Gradle 9.3.1, JBR/OpenJDK 25.0.4 and SDK Build Tools 36.0.0. No toolchain or dependency upgrade was needed.
+
+| Command | Actual result |
+| --- | --- |
+| `flutter pub get --enforce-lockfile` | Exit 0, existing lockfile retained |
+| `flutter test --no-pub --reporter expanded` | **169 passed, 0 skipped, 0 failed** |
+| `flutter test --no-pub test/update_service_test.dart test/update_check_action_test.dart --reporter expanded` | **43 passed, 0 skipped, 0 failed** |
+| `flutter analyze --no-pub --no-fatal-infos` | Exit 0, 21 existing informational Material import deprecations, 0 warnings or errors |
+| `dart format --output=none --set-exit-if-changed lib test` | 40 files, 0 changed, exit 0 |
+| `git diff --exit-code -- pubspec.lock` | Exit 0 |
+| `flutter build apk --release --no-pub` | First attempt failed at the missing configured keystore path; external properties `storeFile` corrected with owner authorization and other contents preserved; retry succeeded in 268.1 seconds |
+| `flutter test --no-pub .dart_tool/bookledger_rc92_selector_test.dart --reporter expanded` | 1 passed using exact staged names and sizes in synthetic release metadata |
+
+Flutter regenerated two Windows plugin registrants with ordering changes during package resolution. Both generated files were returned to their baseline byte content and line-ending convention, preserving Android source scope.
+
+From `mobile/android/`, `gradlew.bat --version` reported Gradle 9.3.1 and JBR 25.0.4. The offline `gradlew.bat :app:dependencies --configuration releaseRuntimeClasspath --offline` report initially required the external signing environment even for the release configuration inspection. With the authorized signing environment it succeeded and identified AGP 9.1.1 and resolved Kotlin 2.4.10 (declared Kotlin plugin 2.4.0; Gradle's embedded Kotlin 2.2.21). The filtered module-artifact inventory ran through an ignored Gradle init script, `gradlew.bat -I ../../build/rc92/inspect-runtime.gradle :app:candidateRuntimeCoordinates --offline`, and resolved 94 external module coordinates with actual artifacts. Earlier inventory attempts failed because the init script ran in an included Gradle build without an app project, then because project artifact variants were ambiguous. Scoping the script and filtering external module components corrected those inspection-only failures. The separate textual release graph listed 101 non-constraint coordinates, including BOMs and multiplatform aliases. The Flutter engine and generated notice content match the previously published APK. The existing future-minimum, Kotlin/AGP migration and Java native-access notices remain visible.
+
+### Candidate preparation and independent validation
+
+Windows executables were built using the existing specs and pinned interpreter:
+
+- `python -m PyInstaller --noconfirm --clean --distpath build/rc92/portable/BookLedger --workpath build/rc92/portable-work BookLedger-onefile.spec` — passed.
+- `python -m PyInstaller --noconfirm --clean --distpath build/rc92/fallback --workpath build/rc92/fallback-work BookLedger.spec` — passed.
+
+The Fallback output directory was copied into a new `Fallback/` staging root within the disposable build tree. The existing prepare script staged README, notices, licenses, portable directories, external Zeroconf source and the verified production APK in both bundles. The exact commands were:
+
+- `python scripts/prepare_portable_distribution.py build/rc92/portable/BookLedger --apk dist/v2.0.0-rc1/BookLedger-v2.0.0-Android.apk`
+- `python scripts/prepare_portable_distribution.py build/rc92/fallback/Fallback --apk dist/v2.0.0-rc1/BookLedger-v2.0.0-Android.apk`
+- `Compress-Archive -LiteralPath build/rc92/portable/BookLedger -DestinationPath dist/v2.0.0-rc1/BookLedger-v2.0.0-Windows-x64-Portable.zip -CompressionLevel Optimal`
+- `Compress-Archive -LiteralPath build/rc92/fallback/Fallback -DestinationPath dist/v2.0.0-rc1/BookLedger-v2.0.0-Windows-x64-Fallback.zip -CompressionLevel Optimal`
+- `python build/rc92/validate_candidate.py generate` and `python build/rc92/validate_candidate.py verify` — both passed, including both CRC checks, the real updater archive validator, image and DLL/runtime inspection, x64 PE resources, embedded APK hash and coordinated asset selector. The manifest was generated from the final three payloads.
+- `Get-FileHash -Algorithm SHA256 dist/v2.0.0-rc1/*` — independently matched every payload digest and checksum-manifest identity recorded in the [candidate report](docs/RELEASE_CANDIDATE_v2.0.0-rc1.md#exact-staged-assets).
+
+SDK Build Tools 36.0.0 commands `apksigner.bat verify --verbose --print-certs`, `aapt2.exe dump badging`, `aapt2.exe dump xmltree <APK> --file AndroidManifest.xml` and `zipalign.exe -c -P 16 -v 4` verified the signed APK. The independently downloaded and manifest-verified v1.2.0 APK and the staged APK report the same production certificate SHA-256. The candidate is version 2.0.0 code 4, the manifest has no debuggable or test-only declaration, the existing FileProvider and permissions were verified, SDKs and ABIs matched v1.2.0, and ZIP alignment passed. Both APKs share the same 326-member layout; generated notice content matches the published APK byte-for-byte after decompression. Candidate APK CRC passed. The staged APK was checked again using apksigner after packaging. No APK was installed on a device.
+
+The exact staged ZIPs were separately extracted and launched with isolated LOCALAPPDATA, APPDATA, TEMP and TMP settings. `python -X utf8 build/rc92/smoke_frozen.py Portable` and the corresponding `Fallback` invocation passed in both runs. The initial screen-coordinate capture did not show the target application, so it was discarded and the probe repeated with direct target-window capture and fresh extractions. The Portable child window and Fallback main window both displayed the 1280 × 850 Dashboard, application banner and icons, empty counters and Version 2.0.0 footer. Each isolated database reported schema 14, no copies and SQLite integrity ok, each created its portable configuration/backups paths, and each closed normally with exit 0. The Portable window belonged to child PID 36888 under parent 1416 in the final run, demonstrating process-tree-aware observation. The final captures are retained in the ignored smoke-recheck directories. No production data was opened or changed.
+
+**Disposition:** ready for release candidate validation. All four candidate files are staged, independently verified and remain unchanged following final hashing. Exact package upgrade/recovery, physical display scaling and comprehensive Android device acceptance remain pending; Issue #22 remains open for positive native update verification after a later stable release. No release tag, publication, commit, push, device installation, schema or Android functionality change was performed.

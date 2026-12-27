@@ -31,7 +31,7 @@ Each individual page identifies the icon as **CC0**. SVG Repo's [licensing page]
 
 ## Python desktop
 
-Python versions below are those installed in the repository `.venv`; `requirements.txt` and `pyproject.toml` specify ranges and there is no Python lockfile.
+The current Windows candidate uses the eleven exact packaging dependencies in `requirements-windows-build.txt`; `requirements.txt` and `pyproject.toml` specify development ranges. The dependency versions below retain the historical audit inventory.
 
 | Component | Version / role | License and source |
 | --- | --- | --- |
@@ -142,3 +142,8 @@ A user-facing notice is now included at `docs/PRIVACY_NOTICE.md` and staged in t
 | Android APK | **Production-signed candidate; conditionally ready for project review** | Original APK remains unchanged, Flutter notices are present, and companion instructions include the privacy notice. This smoke test verified APK export byte identity, not Android installation or upgrade behavior for this ZIP. |
 
 The production-signed APK is `%USERPROFILE%\.bookledger\android\releases\BookLedger-Android-1.0.0+1-permission-audit.apk`. It is 71,616,886 bytes (SHA-256 `C9C82CC92D67F055ED9C2C232FC2294F94AF20C57173ED5B9E456448EE9D39C9`); `apksigner` verified APK Signature Scheme v2, and its certificate SHA-256 (`539e4a74e133604ec420c1d3a19584200e2a926f19f0ba7b4652de0bb7a85f3d`) matches the existing `bookledger-release` signing identity. The package is `com.bookledger.mobile`, version `1.0.0` / code `1`, min SDK 24, target SDK 36. It contains Flutter's compressed `NOTICES.Z`, Flutter engine libraries for arm64-v8a, armeabi-v7a, and x86_64, and the bundled ML Kit barcode model. The manifest retains camera, internet, network-state, and AndroidX's package-scoped dynamic-receiver permission; it excludes `RECORD_AUDIO`, `READ_EXTERNAL_STORAGE`, and `WRITE_EXTERNAL_STORAGE`. Its identity and checksum were not changed during this audit. Earlier physical-device testing against a packaged Windows executable was reported; this was not a fresh installation/upgrade test of the rebuilt combined ZIP. A prior one-file candidate was also reported tested from local extraction with Clam and portable paths; that does not establish clean-machine compatibility. These findings are not legal advice or final compliance clearance.
+
+
+### v2.0.0-rc1 notice recheck — December 27, 2026
+
+The Windows x64 candidate uses the same pinned runtime and packaging versions documented above, with CPython 3.14.6 and Tcl/Tk 8.6.15. The Android candidate uses Flutter 3.50.0, Dart 3.14.0, Gradle 9.3.1, AGP 9.1.1, resolved Kotlin 2.4.10 and the unchanged Flutter lockfile. The generated `NOTICES.Z` expands to the same 1,398,457 bytes as the verified published v1.2.0 APK; its compressed length is 103,914 bytes. The engine revision and corresponding `Flutter-engine-LICENSE-371f7720.txt` SHA-256 remain the same as the November 21 record. Android SDK requirements, supported ABIs and manifest permissions match v1.2.0. Existing license texts and the replaceable Zeroconf source continue to accompany the Windows distributions.

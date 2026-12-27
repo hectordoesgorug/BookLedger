@@ -1,22 +1,22 @@
 # BookLedger v2.0.0 release-readiness checklist
 
-**Current status (Handover #91A, 2026-12-27): both blockers corrected and verified locally. Candidate preparation awaits review and hosted CI.**
+**Current status (2026-12-27): READY FOR RELEASE CANDIDATE VALIDATION. Both blocker corrections passed hosted CI 19. Coordinated local candidate assets have been built, staged, verified and smoke-tested. Physical acceptance and publication remain pending.**
 
 **Original audit status (2026-12-27): NOT READY — BLOCKERS REQUIRED RESOLUTION.**
 
-The owner accepted desktop visual refinement. This audit evaluated the development source at `7ab8218ed004309e97149f25a0df9c61284ce6fa` on `main`, synchronized with `origin/main`. [Hosted CI run 17](https://github.com/hectordoesgorug/BookLedger/actions/runs/52005599645) succeeded in both jobs. [v1.2.0](https://github.com/hectordoesgorug/BookLedger/releases/tag/v1.2.0) is the latest published stable release. Version declarations remain desktop `1.2.0` and Android `1.2.0+3`.
+The owner accepted desktop visual refinement. This audit evaluated the development source at `7ab8218ed004309e97149f25a0df9c61284ce6fa` on `main`, synchronized with `origin/main`. [Hosted CI run 17](https://github.com/hectordoesgorug/BookLedger/actions/runs/52005599645) succeeded in both jobs. [v1.2.0](https://github.com/hectordoesgorug/BookLedger/releases/tag/v1.2.0) is the latest published stable release. At the audit baseline the version declarations were desktop `1.2.0` and Android `1.2.0+3`.
 
-This checklist records readiness for subsequent candidate versioning and packaging. No new candidate or production device installation was performed. See [TEST_REPORT.md](../TEST_REPORT.md) for commands, results, fixtures and evidence limits.
+This checklist records historical readiness evidence and the subsequent candidate preparation. See the [v2.0.0-rc1 candidate report](RELEASE_CANDIDATE_v2.0.0-rc1.md) for exact asset identities. No production device installation was performed. See [TEST_REPORT.md](../TEST_REPORT.md) for commands, results, fixtures and evidence limits.
 
-## 1. Release blockers identified in Handover #91
+## 1. Release blockers identified during the readiness audit
 
 ### BLOCKER A — Trash integrity on application startup and backup validation
 
-- [x] Correct startup canonicalization in `AppPaths.migrate_legacy_photos` and its interaction with the Trash lifecycle and pending storage operations. The method at the audit baseline iterated all copies and constructs `photos/{id}.jpg` regardless of Trash membership. It ran during ordinary application startup, even without a legacy directory.
+- [x] Correct startup canonicalization in `AppPaths.migrate_legacy_photos` and its interaction with the Trash lifecycle and pending storage operations. The method at the audit baseline iterated all copies and constructed `photos/{id}.jpg` regardless of Trash membership. It ran during ordinary application startup, even without a legacy directory.
 - [x] Preserve already-canonical active and trashed copies, including their photo bytes, stable identities, Trash metadata and sale histories. Review pending operations and provide a non-destructive recovery procedure for affected copies and archives; preserve both files when their relationship or contents are ambiguous.
 - [x] Correct or explicitly recover inconsistent archived active/Trash photo relationships in isolated archive staging. `BackupService._validate_staged` previously accepted any safe referenced photo under `photos/` or `trash/` if present, without checking Trash membership or canonical path agreement.
 - [x] Add regressions covering trash → close → startup → database verification → Undo Delete, legacy photo migration, affected-copy recovery, and rejection or authorized recovery of an inconsistent snapshot. Verify pristine v1.2.0 backups and post-repair backup/restore, and run the full pinned desktop suite.
-- [ ] Run and review hosted CI after an authorized commit and push.
+- [x] Hosted CI for the corrective commit passed in [run 19](https://github.com/hectordoesgorug/BookLedger/actions/runs/52036742199).
 
 **Evidence:** a fixture made with the exact published v1.2.0-tagged source contained five physical copies (including one in Trash), a valid backup, photographs, two sale records, settings and a poster. The current service layer could open and restore the pristine fixture, preserving records and media. The actual application startup then changed the correctly trashed copy's stored path from `trash/{id}.jpg` to `photos/{id}.jpg` and left both photographs and the Trash entry. Database verification reported a noncanonical trashed-copy path and two unreferenced files. Undo Delete raised `FileExistsError` for the unexpected active photo. The archive verifier accepted the affected snapshot, and a restore of that snapshot reproduced the invalid library. Restoring a pristine pre-startup archive returned a valid library at the service level.
 
@@ -25,22 +25,22 @@ The defect was independently reproduced using both the pre-correction developmen
 ### BLOCKER B — Provider diagnostic regression coverage
 
 - [x] Correct the diagnostic Tk fixture in `tests/test_provider_diagnostic.py` to inspect the actual Tk library (`tk_library`) rather than the Tcl runtime directory from `info library`. Keep genuine runtime initialization failures separately identified.
-- [x] Bring the outdated Settings harness and assertions into agreement with the current application. The probe fails because `SettingsHarness` lacks `_mousewheel_router`; subsequent harness behavior and coverage need review against current Settings requirements.
+- [x] Bring the outdated Settings harness and assertions into agreement with the current application. The original probe failed because `SettingsHarness` lacks `_mousewheel_router`; subsequent harness behavior and coverage need review against current Settings requirements.
 - [x] Make the deadline and late-result tests deterministic by injecting a provider/network outcome. The earlier deadline test called the live Archive.org adapter but expected a DNS error; the live lookup succeeded in this audit. A separately mocked DNS failure at the same boundary passed the original assertion.
 - [x] Reconcile the contradictory unexpected-result expectations: the current diagnostic contract and its pure test specify **Invalid response**, while an older UI test expected **Lookup error** for the same failure kind. Preserve meaningful failure and control recovery assertions.
 - [x] Execute the corrected diagnostic suite and full pinned desktop regression without the erroneous fixture skip. Investigate actual environment skips.
-- [ ] Review hosted diagnostic regression results.
+- [x] Hosted CI for the corrected diagnostic regression passed in run 19.
 
 **Evidence:** both unmodified full suites passed 732, skipped 19 and failed 0. In an ignored copy of the diagnostic test with only the fixture path corrected, 34 passed, 3 failed and 1 skipped. The remaining provider-change case passed separately in a fresh process. The three failures described above are test infrastructure/expectation defects, with no corresponding application failure demonstrated. The tracked tests were left unchanged for a separately authorized correction.
 
-### Handover #91A corrective evidence
+### Corrective regression evidence
 
-Local corrections were implemented from clean commit `0d6a37ca6b3b178baed3a8b7205a60e0e02ca570` on `main`, with [hosted CI run 18](https://github.com/hectordoesgorug/BookLedger/actions/runs/52033883464) passing before the changes.
+Corrections were implemented from clean commit `0d6a37ca6b3b178baed3a8b7205a60e0e02ca570` on `main`, with [hosted CI run 18](https://github.com/hectordoesgorug/BookLedger/actions/runs/52033883464) passing before the changes. Commit `5ceb1478c22118427b9c8697fcc0fbc3cd785bcc` contains both corrections; run 19 completed successfully.
 
-- **Blocker A, local resolution:** startup uses authoritative Trash membership and skips journaled copies for existing storage recovery. Valid managed photo bytes and identities survive actual startup, Undo Delete and restart. The shared verifier rejects inconsistent paths and conflicting counterpart photos. The pristine v1.2.0 archive restores successfully. Both prior affected audit archives were rejected and recovered only on isolated copies, retaining original archive hashes and comparing all fixture tables and managed media to the pristine source. See [Trash photo recovery](TRASH_PHOTO_RECOVERY.md).
-- **Blocker B, local resolution:** the diagnostic fixture reads `tk_library` and reuses one Tk interpreter. The Settings test opens the real application in an isolated process, deadline outcomes are injected, and unexpected responses match the established Invalid response contract. All 38 diagnostic tests passed independently and in the full run.
+- **Blocker A, resolved:** startup uses authoritative Trash membership and skips journaled copies for existing storage recovery. Valid managed photo bytes and identities survive actual startup, Undo Delete and restart. The shared verifier rejects inconsistent paths and conflicting counterpart photos. The pristine v1.2.0 archive restores successfully. Both prior affected audit archives were rejected and recovered only on isolated copies, retaining original archive hashes and comparing all fixture tables and managed media to the pristine source. See [Trash photo recovery](TRASH_PHOTO_RECOVERY.md).
+- **Blocker B, resolved:** the diagnostic fixture reads `tk_library` and reuses one Tk interpreter. The Settings test opens the real application in an isolated process, deadline outcomes are injected, and unexpected responses match the established Invalid response contract. All 38 diagnostic tests passed independently and in the full run.
 - **Full pinned desktop suite:** 764 passed, 2 skipped, 0 failed. All 15 new storage-integrity tests passed. The two skips were existing unrelated geometry tests with transient Tk resource initialization failures. Both passed individually in fresh processes; the full-run skip count remains unchanged. The exact counts, independent checks and limitations are in [TEST_REPORT.md](../TEST_REPORT.md).
-- **Gate:** local corrective evidence is available for owner review. Hosted CI on the correction commit and owner acceptance remain required before Handover #92.
+- **Gate:** corrective regressions and hosted CI were accepted. Exact release-candidate packaging and physical validation follow.
 
 ## 2. Baseline and environment
 
@@ -55,12 +55,12 @@ Local corrections were implemented from clean commit `0d6a37ca6b3b178baed3a8b720
 
 | Area | Current evidence | Remaining disposition |
 | --- | --- | --- |
-| Desktop | Original audit: 732 passed, 19 skipped on both environments; #91A pinned suite: 764 passed, 2 skipped, 0 failed; diagnostics 38 passed | Hosted CI on corrections and owner review; remaining intermittent Tk initialization skips documented |
+| Desktop | Original audit: 732 passed, 19 skipped on both environments; corrective pinned suite: 764 passed, 2 skipped, 0 failed; diagnostics 38 passed | Hosted CI 19 passed; remaining intermittent Tk initialization skips documented |
 | Catalog, acquisition, sales, reporting | Disposable regression coverage, including authenticated localhost capture batches, copy identity, ordinals, valuation, voids and currency | RC validation on exact frozen binaries |
-| Backup, storage | #91 reproduced the startup and archive defect; #91A verified current-source startup/Undo Delete, pristine v1.2.0 restore, rejection and isolated recovery of the affected archives | Exact candidate package upgrade/restore validation |
+| Backup, storage | The original audit reproduced the startup and archive defect; the corrective regression verified current-source startup/Undo Delete, pristine v1.2.0 restore, rejection and isolated recovery of the affected archives | Exact candidate package upgrade/restore validation |
 | Poster, preferences | Native active-only library startup and subsequent restart retained settings, photo hashes and byte-identical poster output | RC validation on exact packages |
 | Visual and input | Owner acceptance recorded; 12 targeted native captures at 96 physical DPI, 1280×850, 1000×650, 960×700 forms, both sidebar configurations. Enabled and disabled native menu hover observed, including `(Current)` marker; Ctrl+F, modal Escape and focus restoration verified. All ten combinations also covered by the main-page regression and prior visual review | RC validation for physical 125/150/175/200% scaling with owner coordination and exact package |
-| Providers | Open Library retrieved metadata; Archive.org and Booktopia had partial/missing results and successful samples; Google Books keyless lookup rate-limited; absent Hardcover/Bigbook credentials correctly classified. Existing fallback and manual-value tests passed | Diagnostic automated blocker corrected locally in #91A; live provider availability and credentialed checks are non-blocking limitations |
+| Providers | Open Library retrieved metadata; Archive.org and Booktopia had partial/missing results and successful samples; Google Books keyless lookup rate-limited; absent Hardcover/Bigbook credentials correctly classified. Existing fallback and manual-value tests passed | Diagnostic automated blocker corrected locally in the corrective regression; live provider availability and credentialed checks are non-blocking limitations |
 | Android | Enforced lockfile resolved; all 169 Flutter tests passed; 40 files formatted with zero changes; analysis exit 0 under `--no-fatal-infos`, 21 informational Material import deprecations | RC validation on isolated physical device and exact production-signed APK; infos are non-blocking |
 | Update system | Automated Windows/Dart selection, download, checksum and installer-interface tests passed; synthetic exact v2.0.0 names accepted on both platforms; live latest-release check returned v1.2.0 | POST-RELEASE positive native update from v1.2.0; Issue #22 remains open |
 
@@ -68,15 +68,16 @@ Prior visual evidence includes 62 native screenshots at 96 DPI and simulated Tk 
 
 ## 4. Release candidate prerequisites and validation
 
-Once the blockers are resolved and candidate preparation is separately approved:
+The following checks apply to candidate preparation and subsequent physical acceptance:
 
-- [ ] **Version identity:** set the desktop and Android version name to `2.0.0`, update canonical version assertions and metadata, and select an Android build number greater than published code `3` and any subsequently distributed signed code. Preserve `com.bookledger.mobile`.
-- [ ] **Windows toolchain:** align the build script's required `.venv` with `requirements-windows-build.txt`. Both PyInstaller specifications, the Tcl/Tk and ttkbootstrap hooks, icon and application assets, required package licenses and replaceable Zeroconf source license were inspected. The one-file script creates a generic candidate archive; prepare Fallback and final checksums separately.
-- [ ] **Windows exact candidates:** verify Portable one-file and Fallback one-folder layouts, runtime resources, external Zeroconf, licenses, notices, and portable paths, with clean extraction and isolated launch. Confirm no library data, private config, credentials or signing material is bundled. Verify cataloging, poster, storage/restore, update instructions, visual/input behavior, and physical scaling.
-- [ ] **Android exact candidate:** use external authorized production signing properties and key, verify the APK certificate against the historical production identity, inspect package ID, higher version code, permissions, SDK levels, debug/test flags, generated `NOTICES.Z`, and corresponding Flutter engine license. No signing properties or private keys were inspected during this audit.
+- [x] **Version identity:** desktop and Android version name `2.0.0`, canonical version assertions and actual package metadata verified. Android code `4` is greater than the owner-confirmed highest distributed code `3`. Application ID remains `com.bookledger.mobile`.
+- [x] **Windows toolchain:** build through the existing one-file and one-folder PyInstaller specs and portable-distribution preparation script using the existing isolated environment matching all eleven Windows pins. Tk/ttkbootstrap, application assets, required package licenses and replaceable Zeroconf verified.
+- [x] **Windows packaging and smoke:** exact Portable and Fallback ZIPs passed archive validation, clean extraction, visible Dashboard launch, version presentation, isolated writable paths, media/resource checks and normal closure.
+- [ ] **Windows full candidate acceptance:** cataloging, poster, data upgrade and recovery, update instructions, input/visual behavior, and physical display scaling on the exact staged packages.
+- [x] **Android exact candidate:** production signing certificate matches independently verified v1.2.0. Application ID, version code 4, SDKs, ABIs, release flags, permissions, generated notices and Flutter-engine license verified. APK CRC and 16 KiB alignment passed.
 - [ ] **Physical Android validation:** install only on a separately authorized test device, preserving existing sign-compatible installation data. Test QR/manual pairing, authenticated reconnect, single/bulk/no-ISBN captures, camera/scanner, correct acknowledgments, retry/interruption, settings and secure pairing continuity. Android capture queues remain session-only.
 - [ ] **Data upgrade:** after the blocker corrections, perform exact frozen-package startup and recovery against a disposable v1.2.0 library containing Trash and backup archives, verifying media, settings, IDs, sales and relationships. Retain the pre-upgrade recovery archive.
-- [ ] **Coordinated assets:** prepare, inspect and compute SHA-256 from the final bytes of the following three payloads. Write one matching entry per filename to `SHA256SUMS.txt` and check sizes, ZIP CRC/layout and APK signature independently. The expected names match both current updater parsers.
+- [x] **Coordinated assets:** prepare, inspect and compute SHA-256 from the final bytes of the following three payloads. Write one matching entry per filename to `SHA256SUMS.txt` and check sizes, ZIP CRC/layout and APK signature independently. The exact staged names and sizes match both current updater parsers. Independently recalculated SHA-256 values match the [candidate report](RELEASE_CANDIDATE_v2.0.0-rc1.md#exact-staged-assets).
 
 | Asset |
 | --- |
@@ -108,4 +109,4 @@ The following open issues were verified on GitHub.
 
 ## Decision
 
-Both blocker corrections have passed local regression. Review the corrective changes and authorize commit/push separately, then review hosted CI. Candidate versioning and packaging remain gated on Handover #92 approval.
+Both blocker corrections passed local regression and hosted CI 19. Coordinated release candidate preparation and smoke tests passed. Proceed to frozen-package and physical acceptance of the exact staged bytes after review. Publication approval remains pending.
