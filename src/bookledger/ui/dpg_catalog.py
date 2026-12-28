@@ -188,7 +188,15 @@ class Catalog:
             dpg.add_button(label="Clear", tag="clear", callback=self._clear)
             dpg.add_text("Sort by", tag="sort-label")
             dpg.add_combo(
-                ["Title", "Copy ID", "Price"],
+                [
+                    "Title",
+                    "Copy ID",
+                    "Price",
+                    "Genre",
+                    "Condition",
+                    "Location",
+                    "Status",
+                ],
                 tag="sort",
                 default_value="Title",
                 callback=self._query,
@@ -240,12 +248,30 @@ class Catalog:
                     ("Border", BORDER),
                     ("FrameBg", SURFACE),
                     ("FrameBgHovered", rgb("#31485b")),
-                    ("Button", SURFACE),
+                    (
+                        "Button",
+                        rgb("#30485b") if self.appearance == "Dark" else rgb("#e3edf4"),
+                    ),
                     ("ButtonHovered", TEAL),
                     ("ButtonActive", TEAL),
-                    ("Header", TEAL),
-                    ("HeaderHovered", TEAL),
-                    ("HeaderActive", TEAL),
+                    (
+                        "Header",
+                        rgb("#1a4651") if self.appearance == "Dark" else rgb("#cde2e7"),
+                    ),
+                    (
+                        "HeaderHovered",
+                        rgb("#245765") if self.appearance == "Dark" else rgb("#c0dade"),
+                    ),
+                    (
+                        "HeaderActive",
+                        rgb("#1a4651") if self.appearance == "Dark" else rgb("#cde2e7"),
+                    ),
+                    (
+                        "TableHeaderBg",
+                        SIDEBAR if self.appearance == "Dark" else rgb("#d8e5ee"),
+                    ),
+                    ("TableRowBg", SURFACE),
+                    ("TableRowBgAlt", SURFACE),
                     ("Tab", SURFACE),
                     ("TabHovered", TEAL),
                     ("TabSelected", TEAL),
@@ -265,8 +291,13 @@ class Catalog:
                 dpg.add_theme_style(dpg.mvStyleVar_FrameRounding, 4)
                 dpg.add_theme_style(dpg.mvStyleVar_FrameBorderSize, 1)
                 dpg.add_theme_style(dpg.mvStyleVar_ScrollbarSize, 10)
+                dpg.add_theme_style(dpg.mvStyleVar_CellPadding, 8, 3)
                 dpg.add_theme_style(dpg.mvStyleVar_ScrollbarRounding, 0)
                 dpg.add_theme_style(dpg.mvStyleVar_GrabMinSize, 10)
+            with dpg.theme_component(dpg.mvButton, enabled_state=False):
+                dpg.add_theme_color(dpg.mvThemeCol_Button, PAGE)
+                dpg.add_theme_color(dpg.mvThemeCol_Text, MUTED)
+                dpg.add_theme_color(dpg.mvThemeCol_Border, BORDER)
         previous = getattr(self, "_bound_theme", None)
         self._bound_theme = theme
         dpg.bind_theme(theme)
@@ -424,17 +455,17 @@ class Catalog:
         title, author, genre = self.title_cache[texts]
         # Reserve every line slot, independent of the text's actual shape.
         # Separate footer rows preserve both values even with a wide copy code.
-        for value, font, size, color, y in (
-            (title, self.title_font, 20, TEXT, 269),
+        for value, font, size, color, label_y in (
+            (title, self.title_font, 20, getattr(self, "card_title_color", TEXT), 269),
             (author, self.author_font, 16, MUTED, 309),
         ):
-            x = (
+            label_x = (
                 (CARD_WIDTH - self._measure(value, font)) / 2
                 if "\n" not in value
                 else 14
             )
             label = dpg.draw_text(
-                (max(14, x), y), value, size=size, color=color, parent=node
+                (max(14, label_x), label_y), value, size=size, color=color, parent=node
             )
             dpg.bind_item_font(label, font)
         bg, fg = genre_label_colors(

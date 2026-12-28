@@ -841,6 +841,14 @@ class DesktopWorkflows:
         self.session.config_store.set(("logging", "enabled"), bool(value))
         self.session._logging_enabled = bool(value)
         warning = self.session.configure_logging(bool(value))
+        for method in ("view_log", "clear_log"):
+            if dpg.does_item_exist("storage-" + method):
+                dpg.configure_item("storage-" + method, enabled=bool(value))
+        if dpg.does_item_exist("logging-state"):
+            dpg.set_value(
+                "logging-state",
+                warning or ("Logging is enabled." if value else "Logging is off."),
+            )
         if warning:
             self.notice("Logging", warning)
 
@@ -1315,7 +1323,7 @@ class DesktopWorkflows:
             webbrowser.open(url, new=2)
 
     def apply_currency(self):
-        destination = dpg.get_value("currency-select")
+        destination = dpg.get_value("currency-select").split(" ", 1)[0]
         if destination == self.session.currency:
             return
         service = self.session.currency_service

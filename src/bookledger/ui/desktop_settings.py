@@ -2,6 +2,9 @@
 
 from contextlib import contextmanager
 import time
+from array import array
+from PIL import Image, ImageDraw
+from bookledger.ui.dpg_window import client_size
 import dearpygui.dearpygui as dpg
 
 from bookledger.ui import dpg_catalog as cr
@@ -22,9 +25,14 @@ TABS = (
 
 class DesktopSettings:
     @contextmanager
-    def panel(self, height, width=-1, parent=0):
+    def panel(self, height, width=-1, parent=0, scroll=True):
         with dpg.child_window(
-            parent=parent, width=width, height=height, border=True
+            parent=parent,
+            width=width,
+            height=height,
+            border=True,
+            no_scrollbar=not scroll,
+            no_scroll_with_mouse=not scroll,
         ) as panel:
             dpg.bind_item_theme(panel, self.metric_theme)
             yield panel
@@ -59,7 +67,8 @@ class DesktopSettings:
                     dpg.add_theme_style(dpg.mvStyleVar_FrameRounding, 0)
             setattr(self, name, theme)
         with dpg.group(parent="body", horizontal=True, horizontal_spacing=0):
-            for i, (label, width) in enumerate(zip(TABS, (110, 108, 106, 120, 82, 76))):
+            for i, label in enumerate(TABS):
+                width = max(73, int(self._measure(label, self.font)) + 24)
                 dpg.add_button(
                     tag=f"settings-button-{i}",
                     label=label,
@@ -120,15 +129,15 @@ class DesktopSettings:
                         dpg.add_group(tag="provider-list")
                         self.provider_rows()
                         with dpg.group(horizontal=True):
-                            dpg.bind_item_theme(
-                                dpg.add_button(
-                                    label="Save Metadata Sources",
-                                    callback=self.provider_save,
-                                ),
-                                self.primary_theme,
+                            self.styled_button(
+                                "Save Metadata Sources",
+                                self.provider_save,
+                                primary=True,
+                                height=30,
                             )
-                            dpg.add_button(
+                            self.styled_button(
                                 label="Restore Defaults",
+                                height=30,
                                 callback=self.provider_defaults,
                             )
                         dpg.add_text(
@@ -148,44 +157,54 @@ class DesktopSettings:
                         wrap=380,
                     )
                     names = [p.name for p in PROVIDER_REGISTRY if p.implemented]
-                    dpg.add_combo(
-                        names,
-                        label="Provider",
-                        tag="diag-provider",
-                        default_value=names[0],
-                        width=235,
-                    )
-                    dpg.add_input_text(label="ISBN", tag="diag-isbn", width=235)
+                    with dpg.table(
+                        header_row=False, policy=dpg.mvTable_SizingStretchProp
+                    ):
+                        dpg.add_table_column(width_fixed=True, init_width_or_weight=65)
+                        dpg.add_table_column(init_width_or_weight=1)
+                        with dpg.table_row():
+                            dpg.add_text("Provider")
+                            dpg.add_combo(
+                                names,
+                                tag="diag-provider",
+                                default_value=names[0],
+                                width=-1,
+                            )
+                        with dpg.table_row():
+                            dpg.add_text("ISBN")
+                            dpg.add_input_text(tag="diag-isbn", width=-1)
                     dpg.add_spacer(height=7)
-                    with self.panel(289) as panel2:
+                    with self.panel(270, scroll=False) as panel2:
                         self.heading("Field Results", panel2)
-                        with dpg.table(
-                            header_row=False, policy=dpg.mvTable_SizingStretchProp
-                        ):
-                            dpg.add_table_column(init_width_or_weight=1)
-                            dpg.add_table_column(init_width_or_weight=2)
-                            for key, label in (
-                                ("title", "Title"),
-                                ("author", "Author"),
-                                ("isbn", "ISBN"),
-                                ("genre", "Genre"),
-                                ("publisher", "Publisher"),
-                                ("publication_year", "Year"),
-                                ("edition", "Edition"),
-                                ("page_count", "Pages"),
-                                ("srp", "SRP"),
-                                ("book_details", "Book Details"),
-                            ):
-                                with dpg.table_row():
-                                    dpg.add_text(label + ":")
-                                    dpg.add_text("—", tag="diag-field-" + key, wrap=240)
+                        fields = (
+                            ("title", "Title"),
+                            ("author", "Author"),
+                            ("isbn", "ISBN"),
+                            ("genre", "Genre"),
+                            ("publisher", "Publisher"),
+                            ("publication_year", "Year"),
+                            ("edition", "Edition"),
+                            ("page_count", "Pages"),
+                            ("srp", "SRP"),
+                            ("book_details", "Book Details"),
+                        )
+                        for i, (key, label) in enumerate(fields):
+                            y = 38 + i * 22
+                            dpg.add_text(label + ":", pos=(10, y))
+                            item = dpg.add_text(
+                                "-", tag="diag-field-" + key, pos=(124, y)
+                            )
+                            with dpg.tooltip(item):
+                                dpg.add_text("-", tag="diag-full-" + key, wrap=380)
                     dpg.add_text("Overall Status   Ready", tag="diag-status")
                     dpg.add_text("Fetch Time       —", tag="diag-time")
                     with dpg.group(horizontal=True):
-                        dpg.add_button(
-                            label="Test",
+                        self.styled_button(
+                            "Test",
+                            self.run_provider_diagnostic,
                             tag="diag-run",
-                            callback=self.run_provider_diagnostic,
+                            primary=True,
+                            height=30,
                         )
                         dpg.add_button(
                             label="Clear", callback=self.clear_provider_diagnostic
@@ -287,7 +306,7 @@ class DesktopSettings:
                     dpg.add_input_text(
                         tag="api-" + pid,
                         password=True,
-                        width=max(200, workspace - 515),
+                        width=max(160, workspace - 460),
                         default_value=credentials.get(pid, ""),
                     )
                     dpg.add_button(
@@ -309,7 +328,9 @@ class DesktopSettings:
                 dpg.add_text(
                     "Saved credential."
                     if credentials.get(pid)
-                    else "No saved credential."
+                    else "No saved credential.",
+                    color=cr.rgb("#76d6a0" if self.appearance == "Dark" else "#176a39"),
+                    tag="api-status-" + pid,
                 )
             dpg.add_spacer(height=7)
 
@@ -352,6 +373,14 @@ class DesktopSettings:
                         for label, method in items:
                             dpg.add_button(
                                 label=label,
+                                tag="storage-" + method,
+                                enabled=(
+                                    self.session.lifecycle.trash_count() > 0
+                                    if method in ("restore_latest", "clear_trash")
+                                    else self.session._logging_enabled
+                                    if method in ("view_log", "clear_log")
+                                    else True
+                                ),
                                 width=-1,
                                 user_data=method,
                                 callback=lambda s, a, u: self.settings_action(3, u),
@@ -370,16 +399,17 @@ class DesktopSettings:
                             )
 
     def preferences(self):
+        self.pref_editing = {}
+        self.preference_height = max(350, (client_size(self.hwnd)[1] - 154) // 2)
         with dpg.table(header_row=False, policy=dpg.mvTable_SizingStretchSame):
             dpg.add_table_column()
             dpg.add_table_column()
-            for kinds, height in (
-                (("genre", "format"), 270),
-                (("location", "Customize"), 335),
-            ):
+            for kinds in (("genre", "format"), ("location", "Customize")):
+                height = self.preference_height
                 with dpg.table_row():
                     for kind in kinds:
                         with self.panel(height) as panel:
+                            dpg.set_item_alias(panel, "pref-panel-" + kind)
                             self.heading(kind.title(), panel)
                             if kind == "Customize":
                                 dpg.add_text("Appearance")
@@ -390,12 +420,7 @@ class DesktopSettings:
                                     callback=self.theme_changed,
                                 )
                                 dpg.add_text("Accent color")
-                                dpg.add_radio_button(
-                                    list(ACCENTS),
-                                    horizontal=True,
-                                    default_value=self.session._accent_name,
-                                    callback=self.accent_changed,
-                                )
+                                self.accent_swatches()
                                 with dpg.table(
                                     header_row=False,
                                     policy=dpg.mvTable_SizingStretchSame,
@@ -441,13 +466,24 @@ class DesktopSettings:
                                     ),
                                 )
                                 dpg.add_separator()
-                                dpg.add_combo(
-                                    list(SUPPORTED_CURRENCIES),
-                                    label="Currency",
-                                    default_value=self.session.currency,
-                                    tag="currency-select",
-                                    width=265,
-                                )
+                                with dpg.table(
+                                    header_row=False,
+                                    policy=dpg.mvTable_SizingStretchSame,
+                                ):
+                                    dpg.add_table_column()
+                                    dpg.add_table_column()
+                                    with dpg.table_row():
+                                        dpg.add_text("Currency:")
+                                        labels = [
+                                            f"{code} ({symbol})"
+                                            for code, symbol in SUPPORTED_CURRENCIES.items()
+                                        ]
+                                        dpg.add_combo(
+                                            labels,
+                                            default_value=f"{self.session.currency} ({SUPPORTED_CURRENCIES[self.session.currency]})",
+                                            tag="currency-select",
+                                            width=-1,
+                                        )
                                 with dpg.table(
                                     header_row=False,
                                     policy=dpg.mvTable_SizingStretchSame,
@@ -468,7 +504,7 @@ class DesktopSettings:
                             else:
                                 with dpg.child_window(
                                     width=-1,
-                                    height=height - 100,
+                                    height=height - 86,
                                     border=False,
                                     tag="pref-list-" + kind,
                                 ):
@@ -483,47 +519,146 @@ class DesktopSettings:
                                         user_data=kind,
                                     )
 
+    def accent_swatches(self):
+        if not hasattr(self, "swatch_textures"):
+            self.swatch_textures = {}
+            with dpg.theme() as self.swatch_theme:
+                with dpg.theme_component(dpg.mvImageButton):
+                    for color in ("Button", "ButtonHovered", "ButtonActive"):
+                        dpg.add_theme_color(
+                            getattr(dpg, "mvThemeCol_" + color), (0, 0, 0, 0)
+                        )
+                    dpg.add_theme_style(dpg.mvStyleVar_FrameBorderSize, 0)
+                    dpg.add_theme_style(dpg.mvStyleVar_FramePadding, 1, 1)
+
+        with dpg.group(horizontal=True):
+            for name, palette in ACCENTS.items():
+                selected = name == self.session._accent_name
+                key = (name, selected)
+                if key not in self.swatch_textures:
+                    image = Image.new("RGBA", (40, 40), (0, 0, 0, 0))
+                    draw = ImageDraw.Draw(image)
+                    draw.ellipse((1, 1, 38, 38), fill=palette[0])
+                    if selected:
+                        draw.ellipse((9, 9, 30, 30), fill=palette[3])
+                        draw.line([(13, 19), (18, 24), (26, 15)], fill="white", width=3)
+                    self.swatch_textures[key] = dpg.add_static_texture(
+                        40,
+                        40,
+                        array("f", [v / 255 for v in image.tobytes()]),
+                        parent="textures",
+                    )
+                item = dpg.add_image_button(
+                    self.swatch_textures[key],
+                    width=35,
+                    height=35,
+                    user_data=name,
+                    callback=lambda s, a, u: self.accent_changed(s, u),
+                )
+                dpg.bind_item_theme(item, self.swatch_theme)
+                with dpg.tooltip(item):
+                    dpg.add_text(name)
+
     def preference_rows(self, kind):
         catalog = self.session.catalog
         values = getattr(
             catalog, "list_" + ("locations" if kind == "location" else kind + "s")
         )()
+        editing = self.pref_editing.get(kind)
         dpg.delete_item("pref-list-" + kind, children_only=True)
         with dpg.table(
             parent="pref-list-" + kind,
             header_row=False,
-            policy=dpg.mvTable_SizingFixedFit,
+            policy=dpg.mvTable_SizingStretchProp,
         ):
-            for width in (145, 66, 66, 30, 30):
+            dpg.add_table_column(init_width_or_weight=1.0)
+            for width in (65, 65, 60):
                 dpg.add_table_column(width_fixed=True, init_width_or_weight=width)
-            for value in values:
+            for index, value in enumerate(values):
+                protected = kind == "location" and value == "Not Specified"
+                count = (
+                    catalog.location_assignment_count(value)
+                    if kind == "location"
+                    else catalog.value_assignment_count(kind, value)
+                )
                 with dpg.table_row():
-                    dpg.add_text(value)
-                    dpg.add_button(
-                        label="Rename",
-                        width=60,
-                        callback=lambda s, a, u: self.preference_prompt(*u),
-                        user_data=(kind, "Rename", value),
-                    )
-                    dpg.add_button(
-                        label="Delete",
-                        width=60,
-                        callback=lambda s, a, u: self.preference_prompt(*u),
-                        user_data=(kind, "Delete", value),
-                        enabled=not (kind == "location" and value == "Not Specified"),
-                    )
-                    dpg.add_button(
-                        label="↑",
-                        width=25,
-                        callback=lambda s, a, u: self.move_preference(*u),
-                        user_data=(kind, value, -1),
-                    )
-                    dpg.add_button(
-                        label="↓",
-                        width=25,
-                        callback=lambda s, a, u: self.move_preference(*u),
-                        user_data=(kind, value, 1),
-                    )
+                    if editing == value:
+                        field = dpg.add_input_text(
+                            tag="pref-rename-" + kind,
+                            default_value=value,
+                            width=-1,
+                            on_enter=True,
+                            callback=lambda s, a, u: self.preference_save(*u),
+                            user_data=(kind, value),
+                        )
+                        dpg.focus_item(field)
+                        self.styled_button(
+                            "Save",
+                            lambda s, a, u: self.preference_save(*u),
+                            primary=True,
+                            width=60,
+                            user_data=(kind, value),
+                        )
+                        self.styled_button(
+                            "Cancel",
+                            lambda s, a, u: self.preference_inline(u, None),
+                            width=60,
+                            user_data=kind,
+                        )
+                    else:
+                        dpg.add_text(value)
+                        dpg.add_button(
+                            label="Rename",
+                            width=60,
+                            enabled=not protected,
+                            callback=lambda s, a, u: self.preference_inline(*u),
+                            user_data=(kind, value),
+                        )
+                        with dpg.group() as delete_group:
+                            dpg.add_button(
+                                label="Delete",
+                                tag=f"pref-delete-{kind}-{index}",
+                                width=60,
+                                enabled=not protected and not count,
+                                callback=lambda s, a, u: self.preference_prompt(*u),
+                                user_data=(kind, "Delete", value),
+                            )
+                        if protected or count:
+                            with dpg.tooltip(delete_group):
+                                dpg.add_text(
+                                    "The default location cannot be deleted."
+                                    if protected
+                                    else f"Cannot delete: {count} assigned record(s). Rename it or update the assigned books first.",
+                                    wrap=260,
+                                )
+                    with dpg.group(horizontal=True, horizontal_spacing=2):
+                        for label, direction in (("↑", -1), ("↓", 1)):
+                            dpg.add_button(
+                                label=label,
+                                width=27,
+                                enabled=editing is None
+                                and not protected
+                                and 0 <= index + direction < len(values)
+                                and not (
+                                    kind == "location"
+                                    and values[index + direction] == "Not Specified"
+                                ),
+                                callback=lambda s, a, u: self.move_preference(*u),
+                                user_data=(kind, value, direction),
+                            )
+
+    def preference_inline(self, kind, value):
+        self.pref_editing[kind] = value
+        self.preference_rows(kind)
+
+    def preference_save(self, kind, current):
+        try:
+            getattr(self.session.catalog, "rename_" + kind)(
+                current, dpg.get_value("pref-rename-" + kind)
+            )
+            self.preference_inline(kind, None)
+        except Exception as exc:
+            self.notice("Invalid value", str(exc))
 
     def preference_add(self, kind):
         try:

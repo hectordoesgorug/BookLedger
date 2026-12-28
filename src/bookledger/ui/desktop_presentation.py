@@ -103,7 +103,7 @@ ABOUT_GUIDE_PAGES = (
             (
                 "bullet",
                 "Find copies",
-                "Use the search box and Genre, Condition, Location, and Status filters. Catalog sorts by Title, Copy ID, or Price; use the adjacent arrow to switch between ascending and descending order. Inventory sorts by its column headings.",
+                "Use the search box and Genre, Condition, Location, and Status filters. Catalog sorts by Title, Copy ID, Price, Genre, Condition, Location, or Status; use the adjacent arrow to switch between ascending and descending order. Inventory sorts by its column headings.",
             ),
             (
                 "bullet",
@@ -460,6 +460,10 @@ def _catalog_sort_rows(rows, field="Title", descending=False):
         "Title": lambda row: row["title"].casefold(),
         "Copy ID": lambda row: int(row["copy_id"]),
         "Price": lambda row: int(row["display_price_minor"]),
+        **{
+            name.title(): lambda row, field=name: str(row.get(field) or "").casefold()
+            for name in ("genre", "condition", "location", "status")
+        },
     }.get(field, lambda row: row["title"].casefold())
     return sorted(
         rows,

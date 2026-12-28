@@ -44,6 +44,9 @@ def main():
         expected = {row["copy_id"] for row in app.rows}
         assert len(expected) == args.expected_copies
         visited = set()
+        from bookledger.ui import dpg_catalog as cr
+
+        row_index = {row["copy_id"]: i for i, row in enumerate(app.rows)}
         # Visit enough scroll positions that each visible copy is sampled.
         steps = max(2, args.expected_copies // 4 + 1)
         for index in range(steps):
@@ -52,6 +55,12 @@ def main():
             app.wait_layout()
             app.wait_covers()
             visited.update(app.visible)
+            for cid in app.visible:
+                row, col = divmod(row_index[cid], app.columns)
+                assert app.cards[cid].position == (
+                    col * (cr.CARD_WIDTH + cr.GAP) + cr.GAP // 2,
+                    row * (cr.CARD_HEIGHT + cr.GAP) + cr.GAP // 2,
+                ), cid
         assert visited == expected, (len(visited), len(expected))
         if expected:
             copy_id = app.rows[0]["copy_id"]

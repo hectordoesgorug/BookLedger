@@ -76,14 +76,18 @@ class DesktopMobile:
         dpg.add_spacer(height=8)
         with self.panel(208) as panel:
             self.heading("Connect your phone", panel)
-            for step in (
-                "1. Choose Export APK, transfer the APK to your Android phone and install BookLedger Companion.",
-                "2. Connect both devices to the same trusted local network or use this PC's hotspot.",
-                "3. Use the code above or choose New pairing code if it has expired.",
-                "4. On your phone, open Pair / Connect and choose Pair with desktop QR code. To pair manually, enter the desktop IPv4 address, port and temporary pairing code.",
-                "5. Confirm the connection before using Single Entry or Bulk Entry to capture and send books.",
+            for index, step in enumerate(
+                (
+                    "1. Choose Export APK, transfer the APK to your Android phone and install BookLedger Companion.",
+                    "2. Connect both devices to the same trusted local network or use this PC's hotspot.",
+                    "3. Use the code above or choose New pairing code if it has expired.",
+                    "4. On your phone, open Pair / Connect and choose Pair with desktop QR code. To pair manually, enter the desktop IPv4 address, port and temporary pairing code.",
+                    "5. Confirm the connection before using Single Entry or Bulk Entry to capture and send books.",
+                )
             ):
-                dpg.add_text(step, wrap=900)
+                with dpg.group(horizontal=True):
+                    dpg.add_image(self.setup_icons[index], width=20, height=20)
+                    dpg.add_text(step, wrap=900)
             dpg.add_text(
                 "Local HTTP requests are authenticated but unencrypted. Use a trusted network.",
                 wrap=900,

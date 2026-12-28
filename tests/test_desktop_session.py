@@ -63,3 +63,36 @@ def test_new_desktop_import_does_not_load_tkinter():
         check=True,
         timeout=30,
     )
+
+
+def test_catalog_sort_by_copy_categories_is_case_insensitive_and_stable():
+    rows = [
+        dict(
+            copy_id=3,
+            genre="Fiction",
+            condition="Good",
+            location="Shelf A",
+            status="Sold",
+        ),
+        dict(
+            copy_id=2,
+            genre="fiction",
+            condition="good",
+            location="shelf a",
+            status="Sold",
+        ),
+        dict(
+            copy_id=1,
+            genre="Biography",
+            condition="Fair",
+            location="Box B",
+            status="Available",
+        ),
+    ]
+    for field in ("Genre", "Condition", "Location", "Status"):
+        assert [row["copy_id"] for row in _catalog_sort_rows(rows, field)] == [1, 2, 3]
+        assert [row["copy_id"] for row in _catalog_sort_rows(rows, field, True)] == [
+            3,
+            2,
+            1,
+        ]
