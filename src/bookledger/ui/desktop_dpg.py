@@ -743,6 +743,42 @@ class DesktopApp(DesktopSettings, DesktopMobile, DesktopWorkflows, cr.Catalog):
             not self.ready or self.page in ("Catalog", "Dashboard")
         ) and super()._needs_layout()
 
+    def _keep_dialogs_visible(self):
+        # Modal windows share the Dear PyGui viewport rather than owning
+        # separate native windows. Keep their title bars and controls reachable.
+        dialogs = (
+            "notice",
+            "edit-form",
+            "details-dialog",
+            "pref-dialog",
+            "copy-poster-dialog",
+            "lookup-diagnostic",
+            "currency-dialog",
+        )
+        active = [tag for tag in dialogs if dpg.does_item_exist(tag)]
+        if not active:
+            return
+        vw, vh = client_size(self.hwnd)
+        if vw <= 8 or vh <= 8:
+            return
+        for tag in active:
+            state = dpg.get_item_state(tag)
+            x, y = state.get("pos", (0, 0))
+            w, h = state.get("rect_size", (0, 0))
+            if not w or not h:
+                continue
+            width, height = min(w, vw - 8), min(h, vh - 8)
+            pos = (max(4, min(x, vw - width - 4)), max(4, min(y, vh - height - 4)))
+            changes = {}
+            if width != w:
+                changes["width"] = width
+            if height != h:
+                changes["height"] = height
+            if pos != (x, y):
+                changes["pos"] = pos
+            if changes:
+                dpg.configure_item(tag, **changes)
+
     def frame(self):
         if self.ready:
             self.refresh_navigation()
@@ -755,6 +791,8 @@ class DesktopApp(DesktopSettings, DesktopMobile, DesktopWorkflows, cr.Catalog):
             dpg.run_callbacks(dpg.get_callback_queue() or [])
             self._shell_layout()
             dpg.render_dearpygui_frame()
+        if self.ready:
+            self._keep_dialogs_visible()
 
     def accent_text(self):
         return cr.rgb(

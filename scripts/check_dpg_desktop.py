@@ -17,6 +17,7 @@ def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--library-root", type=Path, required=True)
     parser.add_argument("--expected-copies", type=int, required=True)
+    parser.add_argument("--dialogs-only", action="store_true")
     args = parser.parse_args()
     root = args.library_root.resolve()
     if not (root / "data" / "bookledger.sqlite3").is_file():
@@ -32,6 +33,54 @@ def main():
         app = DesktopApp(session)
         assert "tkinter" not in sys.modules
         assert "ttkbootstrap" not in sys.modules
+        app.show("Inventory")
+        assert len(app.rows) == args.expected_copies
+        if app.rows:
+            app.form_open(app.rows[0]["copy_id"])
+            app.pump()
+            # Moving a modal past any viewport edge must not strand its controls.
+            from bookledger.ui.dpg_window import client_size, client_resize
+
+            def assert_form_visible():
+                for _ in range(10):
+                    app.frame()
+                    x, y = dpg.get_item_pos("edit-form")
+                    width, height = dpg.get_item_rect_size("edit-form")
+                    viewport_width, viewport_height = client_size(app.hwnd)
+                    if (
+                        width > 0
+                        and height > 0
+                        and 0 <= x <= viewport_width - width
+                        and 0 <= y <= viewport_height - height
+                    ):
+                        return
+                raise AssertionError(
+                    (x, y, width, height, viewport_width, viewport_height)
+                )
+
+            for pos in ((-5000, 20), (5000, 20), (20, -5000), (20, 5000)):
+                dpg.set_item_pos("edit-form", pos)
+                assert_form_visible()
+            original_size = client_size(app.hwnd)
+            try:
+                client_resize(app.hwnd, 1000, 650)
+                app.pump()
+                assert_form_visible()
+            finally:
+                client_resize(app.hwnd, *original_size)
+            app._close_form()
+            app.pump()
+            app.form_open()
+            app.pump()
+            dpg.set_value("form-title", "Unsaved synthetic title")
+            dpg.set_item_pos("edit-form", (-5000, -5000))
+            assert_form_visible()
+            assert dpg.get_value("form-title") == "Unsaved synthetic title"
+            app._close_form()
+            print("Verified Add/Edit modal bounds and unsaved input preservation.")
+        if args.dialogs_only:
+            assert session.verifier.verify().ok
+            return
         for page in PAGES:
             app.show(page)
             for _ in range(5):

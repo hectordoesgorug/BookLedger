@@ -18,6 +18,12 @@ The collapsed sidebar displays the app icon. Quick actions, Acquisitions and use
 
 The Windows regression suite passed 772 tests with two legacy Tk geometry skips during this pass. Subsequent direct interaction verified navigation, menus, sorting, selection and Settings; window geometry checks verified the compact eight-action menu, collapsed branding and proportional Sale History widths at 1,280 and 1,820 pixels. A rebuilt portable package excludes Tkinter and is available for isolated manual inspection.
 
+## v2.0.0 development - modal viewport bounds
+
+Dear PyGui modal windows previously allowed dragging the Add/Edit form outside the visible parent window, leaving the workspace blocked by an inaccessible dialog. Modal coordinates and oversized dimensions are now constrained to the visible client area while preserving movement, existing scrolling, controls and unsaved form state.
+
+The focused Windows dialog smoke check on the isolated 800-copy fixture passed position checks at all four edges, reduced viewport sizing, Add/Edit opening and unsaved input preservation; database integrity passed. The full interactive smoke rendered all nine pages but timed out waiting for a distant Catalog scroll layout before reaching the dialog checks. Physical mouse-drag acceptance in the rebuilt portable candidate remains pending.
+
 ## v2.0.0 development - remaining migration phases
 
 1. Main-page visual alignment, including responsive layout and compact controls: accepted in manual visual review on December 28, 2026.
