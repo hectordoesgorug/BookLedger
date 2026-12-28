@@ -31,6 +31,10 @@ def main():
     try:
         session = DesktopSession(AppPaths(root), isolated=True)
         app = DesktopApp(session)
+        # Primary-window promotion must not remove the shell's scroll lock.
+        shell_flags = dpg.get_item_configuration("main")
+        assert shell_flags["no_scrollbar"] and shell_flags["no_scroll_with_mouse"]
+        assert shell_flags["no_move"]
         assert "tkinter" not in sys.modules
         assert "ttkbootstrap" not in sys.modules
         app.show("Inventory")

@@ -42,6 +42,12 @@ The read-only Details modal restores the established cover, copy-code, status an
 
 Actual mouse interaction on the isolated fixture verified clicking inside and outside Details, Close, Add/Edit backdrop protection, Cancel, nested discard confirmation and unsaved-input restoration. SQLite integrity passed. The rebuilt portable package contains the offline 800-copy fixture and launched successfully.
 
+## v2.0.0 development - stationary desktop shell
+
+A screen recording showed a two-pixel vertical shift of the BookLedger content while the native title bar stayed still. Native wheel testing reproduced the shift on the primary window, whose no-scroll flags had been reset by Dear PyGui's primary-window promotion. Reapplying the flags after promotion prevents wheel scrolling of the shell without restricting scrollable child controls.
+
+Native wheel input on all nine pages left the sidebar and heading stationary. The Catalog grid still scrolled from 0 to 85 pixels; a collapsed sidebar at a 1,000 × 650 client size also remained stationary. Database integrity passed on the isolated 800-copy fixture.
+
 ## v2.0.0 development - remaining migration phases
 
 1. Main-page visual alignment, including responsive layout and compact controls: accepted in manual visual review on December 28, 2026.

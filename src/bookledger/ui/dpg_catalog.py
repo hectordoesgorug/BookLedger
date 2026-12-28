@@ -229,6 +229,11 @@ class Catalog:
         )
         dpg.setup_dearpygui()
         dpg.set_primary_window("main", True)
+        # Promoting a primary window resets its ImGui window flags. Restore the
+        # fixed, non-scrollable shell; wheel input belongs to its child panels.
+        dpg.configure_item(
+            "main", no_move=True, no_scrollbar=True, no_scroll_with_mouse=True
+        )
         dpg.show_viewport()
         dpg.render_dearpygui_frame()
         self.hwnd = own_window(TITLE)
