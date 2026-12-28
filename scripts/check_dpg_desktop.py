@@ -38,7 +38,7 @@ def main():
         if app.rows:
             app.form_open(app.rows[0]["copy_id"])
             app.pump()
-            # Moving a modal past any viewport edge must not strand its controls.
+            # Programmatic displacement and resizing must preserve centered modal controls.
             from bookledger.ui.dpg_window import client_size, client_resize
 
             def assert_form_visible():
@@ -52,7 +52,15 @@ def main():
                         and height > 0
                         and 0 <= x <= viewport_width - width
                         and 0 <= y <= viewport_height - height
+                        and abs(2 * x + width - viewport_width) <= 2
+                        and abs(2 * y + height - viewport_height) <= 2
                     ):
+                        config = dpg.get_item_configuration("edit-form")
+                        assert (
+                            config["no_move"]
+                            and config["no_resize"]
+                            and config["no_collapse"]
+                        )
                         return
                 raise AssertionError(
                     (x, y, width, height, viewport_width, viewport_height)
@@ -62,12 +70,16 @@ def main():
                 dpg.set_item_pos("edit-form", pos)
                 assert_form_visible()
             original_size = client_size(app.hwnd)
+            original_form_size = dpg.get_item_rect_size("edit-form")
             try:
                 client_resize(app.hwnd, 1000, 650)
                 app.pump()
                 assert_form_visible()
             finally:
                 client_resize(app.hwnd, *original_size)
+            app.pump()
+            assert_form_visible()
+            assert dpg.get_item_rect_size("edit-form") == original_form_size
             app._close_form()
             app.pump()
             app.form_open()
@@ -77,7 +89,9 @@ def main():
             assert_form_visible()
             assert dpg.get_value("form-title") == "Unsaved synthetic title"
             app._close_form()
-            print("Verified Add/Edit modal bounds and unsaved input preservation.")
+            print(
+                "Verified fixed centered Add/Edit dialogs, resize restoration and unsaved input preservation."
+            )
         if args.dialogs_only:
             assert session.verifier.verify().ok
             return

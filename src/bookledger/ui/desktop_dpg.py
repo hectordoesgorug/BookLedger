@@ -456,7 +456,10 @@ class DesktopApp(DesktopSettings, DesktopMobile, DesktopWorkflows, cr.Catalog):
             )
             dpg.add_key_press_handler(key=dpg.mvKey_Escape, callback=self.escape)
             dpg.add_key_press_handler(
-                key=dpg.mvKey_F5, callback=lambda: self.show(self.page)
+                key=dpg.mvKey_F5,
+                callback=lambda: (
+                    self.show(self.page) if not self._modal_open() else None
+                ),
             )
             dpg.add_key_press_handler(
                 key=dpg.mvKey_N, callback=lambda: self.shortcut("n")
@@ -730,6 +733,8 @@ class DesktopApp(DesktopSettings, DesktopMobile, DesktopWorkflows, cr.Catalog):
             super()._refresh()
 
     def shortcut(self, key):
+        if self._modal_open():
+            return
         if dpg.is_key_down(dpg.mvKey_Control):
             if key == "f":
                 if self.page in ("Settings", "About", "Update"):
@@ -744,22 +749,12 @@ class DesktopApp(DesktopSettings, DesktopMobile, DesktopWorkflows, cr.Catalog):
         ) and super()._needs_layout()
 
     def _keep_dialogs_visible(self):
-        # Modal windows share the Dear PyGui viewport rather than owning
-        # separate native windows. Keep their title bars and controls reachable.
-        dialogs = (
-            "notice",
-            "edit-form",
-            "details-dialog",
-            "pref-dialog",
-            "copy-poster-dialog",
-            "lookup-diagnostic",
-            "currency-dialog",
-        )
-        active = [tag for tag in dialogs if dpg.does_item_exist(tag)]
+        sizes = getattr(self, "_dialog_sizes", {})
+        active = [tag for tag in sizes if dpg.does_item_exist(tag)]
         if not active:
             return
         vw, vh = client_size(self.hwnd)
-        if vw <= 8 or vh <= 8:
+        if vw <= 100 or vh <= 100:
             return
         for tag in active:
             state = dpg.get_item_state(tag)
@@ -767,13 +762,18 @@ class DesktopApp(DesktopSettings, DesktopMobile, DesktopWorkflows, cr.Catalog):
             w, h = state.get("rect_size", (0, 0))
             if not w or not h:
                 continue
-            width, height = min(w, vw - 8), min(h, vh - 8)
-            pos = (max(4, min(x, vw - width - 4)), max(4, min(y, vh - height - 4)))
+            preferred_w, preferred_h, autosize = sizes[tag]
+            width = min(w if autosize else preferred_w, vw - 8)
+            height = min(h if autosize else preferred_h, vh - 8)
+            pos = ((vw - width) // 2, (vh - height) // 2)
             changes = {}
-            if width != w:
+            if not autosize and width != w:
                 changes["width"] = width
-            if height != h:
+            if not autosize and height != h:
                 changes["height"] = height
+            maximum = (vw - 8, vh - 8)
+            if tuple(dpg.get_item_configuration(tag)["max_size"]) != maximum:
+                changes["max_size"] = maximum
             if pos != (x, y):
                 changes["pos"] = pos
             if changes:
@@ -1666,13 +1666,11 @@ class DesktopApp(DesktopSettings, DesktopMobile, DesktopWorkflows, cr.Catalog):
             return
         if dpg.does_item_exist("pref-dialog"):
             dpg.delete_item("pref-dialog")
-        with dpg.window(
+        with self._dialog_window(
             tag="pref-dialog",
             label=action + " " + kind,
-            modal=True,
             width=450,
             height=170,
-            no_close=True,
         ):
             dpg.add_text(
                 "Delete " + current + "?"
@@ -2447,15 +2445,11 @@ class DesktopApp(DesktopSettings, DesktopMobile, DesktopWorkflows, cr.Catalog):
         if dpg.does_item_exist("details-dialog"):
             dpg.delete_item("details-dialog")
         self.details_texture = None
-        w, h = client_size(self.hwnd)
-        with dpg.window(
+        with self._dialog_window(
             tag="details-dialog",
             label="View Details - " + row["copy_code"],
-            modal=True,
             width=650,
             height=650,
-            pos=(max(0, (w - 650) // 2), max(0, (h - 650) // 2)),
-            no_close=True,
         ):
             with dpg.group(horizontal=True):
                 with dpg.child_window(width=176, height=570):

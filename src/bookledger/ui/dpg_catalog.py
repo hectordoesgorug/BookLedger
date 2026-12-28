@@ -243,6 +243,7 @@ class Catalog:
                     ("WindowBg", PAGE),
                     ("ChildBg", PAGE),
                     ("PopupBg", SURFACE),
+                    ("ModalWindowDimBg", (20, 22, 26, 165)),
                     ("Text", TEXT),
                     ("TextDisabled", MUTED),
                     ("Border", BORDER),

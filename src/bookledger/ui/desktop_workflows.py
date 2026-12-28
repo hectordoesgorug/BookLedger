@@ -49,17 +49,43 @@ FORM_FIELDS = (
 class DesktopWorkflows:
     """Event handlers use only Dear PyGui and the existing service layer."""
 
+    def _dialog_window(self, *, tag, label, width, height=0, autosize=False):
+        """Create a fixed, viewport-centered modal using its preferred size."""
+        from bookledger.ui.dpg_window import client_size
+
+        if not hasattr(self, "_dialog_sizes"):
+            self._dialog_sizes = {}
+        self._dialog_sizes[tag] = (width, height, autosize)
+        vw, vh = client_size(self.hwnd)
+        w, h = min(width, max(100, vw - 8)), min(height, max(100, vh - 8))
+        return dpg.window(
+            tag=tag,
+            label=label,
+            width=w,
+            height=h,
+            pos=(max(4, (vw - w) // 2), max(4, (vh - (h or 160)) // 2)),
+            modal=True,
+            autosize=autosize,
+            no_close=True,
+            no_move=True,
+            no_resize=True,
+            no_collapse=True,
+            max_size=(max(100, vw - 8), max(100, vh - 8)),
+        )
+
+    def _modal_open(self):
+        return any(
+            dpg.does_item_exist(tag) for tag in getattr(self, "_dialog_sizes", {})
+        )
+
     def notice(self, title, message, action=None, *, choices=None, typed=None):
         if dpg.does_item_exist("notice"):
             dpg.delete_item("notice")
-        with dpg.window(
+        with self._dialog_window(
             tag="notice",
             label=title,
-            modal=True,
             autosize=True,
             width=550,
-            no_close=True,
-            no_resize=True,
         ):
             dpg.add_text(str(message), wrap=520)
             if choices:
@@ -251,18 +277,11 @@ class DesktopWorkflows:
                     wrap=250,
                 )
 
-        from bookledger.ui.dpg_window import client_size
-
-        vw, vh = client_size(self.hwnd)
-        with dpg.window(
+        with self._dialog_window(
             tag="edit-form",
-            pos=(max(4, (vw - 960) // 2), max(4, (vh - 700) // 2)),
             label="Edit Book" if cid is not None else "Add Book",
             width=960,
             height=700,
-            modal=True,
-            no_close=True,
-            no_collapse=True,
         ):
             with dpg.group(horizontal=True):
                 with dpg.child_window(width=550, height=-1, border=False):
@@ -715,13 +734,11 @@ class DesktopWorkflows:
         self.copy_poster_row = row
         self.copy_poster_template = template
         self.copy_poster_texture = None
-        with dpg.window(
+        with self._dialog_window(
             tag="copy-poster-dialog",
             label="Create Poster",
-            modal=True,
             width=580,
             height=700,
-            no_close=True,
         ):
             if len(str(row.get("title") or "").strip()) > 50 and any(
                 el.get("field") == "Title" for el in template["elements"]
@@ -1184,13 +1201,11 @@ class DesktopWorkflows:
     def lookup_diagnostic(self):
         if dpg.does_item_exist("lookup-diagnostic"):
             dpg.delete_item("lookup-diagnostic")
-        with dpg.window(
+        with self._dialog_window(
             tag="lookup-diagnostic",
             label="ISBN Lookup Test",
-            modal=True,
             width=630,
             height=520,
-            no_close=True,
         ):
             dpg.add_input_text(
                 label="ISBN",
@@ -1454,13 +1469,11 @@ class DesktopWorkflows:
 
         if dpg.does_item_exist("currency-dialog"):
             dpg.delete_item("currency-dialog")
-        with dpg.window(
+        with self._dialog_window(
             tag="currency-dialog",
             label="Convert Currency",
-            modal=True,
             width=440,
             height=210,
-            no_close=True,
         ):
             dpg.add_text("Convert all retained monetary records.")
             dpg.add_combo(

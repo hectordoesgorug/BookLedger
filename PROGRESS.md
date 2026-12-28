@@ -24,6 +24,12 @@ Dear PyGui modal windows previously allowed dragging the Add/Edit form outside t
 
 The focused Windows dialog smoke check on the isolated 800-copy fixture passed position checks at all four edges, reduced viewport sizing, Add/Edit opening and unsaved input preservation; database integrity passed. The full interactive smoke rendered all nine pages but timed out waiting for a distant Catalog scroll layout before reaching the dialog checks. Physical mouse-drag acceptance in the rebuilt portable candidate remains pending.
 
+## v2.0.0 development - fixed centered dialogs
+
+The single-viewport Dear PyGui renderer cannot display dialogs outside the native main window. All seven application modal types now use fixed, non-movable, non-collapsible windows centered in the visible workspace. Preferred dimensions are restored when the viewport expands again, and the modal backdrop dims the inactive workspace. Native Windows file pickers remain independent. Workspace navigation shortcuts are blocked while an application modal exists.
+
+Focused Windows verification on the isolated 800-copy fixture checked all seven modal geometries, the Add/Edit resizing and unsaved-input behavior, and the visible backdrop against an unoccluded screenshot. The existing nested discard notice was found not to render over an open form in a direct source invocation; nested dialog behavior remains an outstanding workflow acceptance item. The earlier hosted Windows and Flutter checks passed for the modal bounds checkpoint.
+
 ## v2.0.0 development - remaining migration phases
 
 1. Main-page visual alignment, including responsive layout and compact controls: accepted in manual visual review on December 28, 2026.
