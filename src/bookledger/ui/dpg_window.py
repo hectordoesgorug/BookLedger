@@ -44,9 +44,12 @@ def own_window(title):
     return matches[0]
 
 
-def client_size(hwnd):
+def client_size(hwnd, *, allow_closed=False):
     rect = W.RECT()
-    assert USER.GetClientRect(hwnd, C.byref(rect))
+    if not USER.GetClientRect(hwnd, C.byref(rect)):
+        if allow_closed:
+            return 0, 0
+        raise AssertionError("Unable to read the viewport client area")
     return rect.right, rect.bottom
 
 

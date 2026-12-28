@@ -750,10 +750,12 @@ class DesktopApp(DesktopSettings, DesktopMobile, DesktopWorkflows, cr.Catalog):
 
     def _keep_dialogs_visible(self):
         sizes = getattr(self, "_dialog_sizes", {})
-        active = [tag for tag in sizes if dpg.does_item_exist(tag)]
+        active = [
+            tag for tag in sizes if dpg.does_item_exist(tag) and dpg.is_item_shown(tag)
+        ]
         if not active:
             return
-        vw, vh = client_size(self.hwnd)
+        vw, vh = client_size(self.hwnd, allow_closed=True)
         if vw <= 100 or vh <= 100:
             return
         for tag in active:
@@ -791,7 +793,7 @@ class DesktopApp(DesktopSettings, DesktopMobile, DesktopWorkflows, cr.Catalog):
             dpg.run_callbacks(dpg.get_callback_queue() or [])
             self._shell_layout()
             dpg.render_dearpygui_frame()
-        if self.ready:
+        if self.ready and dpg.is_dearpygui_running():
             self._keep_dialogs_visible()
 
     def accent_text(self):

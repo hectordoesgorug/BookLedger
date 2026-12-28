@@ -88,12 +88,58 @@ def main():
             dpg.set_item_pos("edit-form", (-5000, -5000))
             assert_form_visible()
             assert dpg.get_value("form-title") == "Unsaved synthetic title"
-            app._close_form()
+            # Cancel and confirm must work while a dirty Add form is open.
+            app.form_close()
+            for _ in range(6):
+                app.frame()
+            assert dpg.get_item_state("notice")["visible"]
+            dpg.get_item_callback("notice-cancel")()
+            app.pump()
+            assert dpg.get_item_state("edit-form")["visible"]
+            assert dpg.get_value("form-title") == "Unsaved synthetic title"
+            app.form_close()
+            app.pump()
+            assert dpg.get_item_state("notice")["visible"]
+            app.escape()
+            app.pump()
+            assert dpg.get_item_state("edit-form")["visible"]
+            assert dpg.get_value("form-title") == "Unsaved synthetic title"
+            app.form_close()
+            app.pump()
+            assert dpg.get_item_state("notice")["visible"]
+            dpg.get_item_callback("notice-confirm")()
+            app.pump()
+            assert not dpg.does_item_exist("edit-form")
+            assert not dpg.does_item_exist("notice")
+            app.form_open()
+            app.pump()
+            app.form_close()
+            app.pump()
+            assert not dpg.does_item_exist("edit-form")
+            assert not dpg.does_item_exist("notice")
             print(
-                "Verified fixed centered Add/Edit dialogs, resize restoration and unsaved input preservation."
+                "Verified fixed centered Add/Edit dialogs, resize restoration, discard confirmation, and unsaved input preservation."
             )
         if args.dialogs_only:
             assert session.verifier.verify().ok
+            # Verify the actual Win32 close message is safe while a modal exists.
+            from ctypes import wintypes as W
+            from bookledger.ui.dpg_window import USER
+
+            app.form_open()
+            app.pump()
+            dpg.set_value("form-title", "Unsaved synthetic shutdown")
+            app.form_close()
+            app.pump()
+            assert dpg.get_item_state("notice")["visible"]
+            USER.PostMessageW.argtypes = (W.HWND, W.UINT, W.WPARAM, W.LPARAM)
+            assert USER.PostMessageW(app.hwnd, 0x0010, 0, 0)
+            for _ in range(20):
+                if not dpg.is_dearpygui_running():
+                    break
+                app.frame()
+            assert not dpg.is_dearpygui_running()
+            print("Verified native window close with an open confirmation.")
             return
         for page in PAGES:
             app.show(page)

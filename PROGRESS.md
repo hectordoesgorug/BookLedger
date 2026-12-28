@@ -30,6 +30,12 @@ The single-viewport Dear PyGui renderer cannot display dialogs outside the nativ
 
 Focused Windows verification on the isolated 800-copy fixture checked all seven modal geometries, the Add/Edit resizing and unsaved-input behavior, and the visible backdrop against an unoccluded screenshot. The existing nested discard notice was found not to render over an open form in a direct source invocation; nested dialog behavior remains an outstanding workflow acceptance item. The earlier hosted Windows and Flutter checks passed for the modal bounds checkpoint.
 
+## v2.0.0 development - dialog dismissal and shutdown recovery
+
+Root modal stacking could prevent an unsaved-form confirmation from rendering. The previous modal is now suspended without deleting controls, the confirmation receives focus, and dismissing it restores the previous modal with its unsaved content intact. Confirm executes the existing action; cancel and Escape restore the form without saving. Viewport geometry is no longer queried after native window shutdown.
+
+Focused isolated-library verification covered untouched Add cancellation, dirty Add discard confirmation, cancellation via button callback and Escape, confirmed discard, retained form values, and database integrity. A native Win32 close message with a confirmation open exited the render loop without the reported assertion. The rebuilt portable candidate launched with the 800-copy library; physical button acceptance remains manual.
+
 ## v2.0.0 development - remaining migration phases
 
 1. Main-page visual alignment, including responsive layout and compact controls: accepted in manual visual review on December 28, 2026.

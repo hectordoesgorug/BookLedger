@@ -70,6 +70,7 @@ class DesktopWorkflows:
             no_move=True,
             no_resize=True,
             no_collapse=True,
+            no_open_over_existing_popup=False,
             max_size=(max(100, vw - 8), max(100, vh - 8)),
         )
 
@@ -78,9 +79,27 @@ class DesktopWorkflows:
             dpg.does_item_exist(tag) for tag in getattr(self, "_dialog_sizes", {})
         )
 
-    def notice(self, title, message, action=None, *, choices=None, typed=None):
+    def _dismiss_notice(self):
         if dpg.does_item_exist("notice"):
             dpg.delete_item("notice")
+        suspended = getattr(self, "_notice_suspended", ())
+        self._notice_suspended = ()
+        for tag in suspended:
+            if dpg.does_item_exist(tag):
+                dpg.show_item(tag)
+
+    def notice(self, title, message, action=None, *, choices=None, typed=None):
+        if dpg.does_item_exist("notice"):
+            self._dismiss_notice()
+        # Dear PyGui root modals cannot stack reliably. Temporarily suspend the
+        # prior modal without deleting its controls or unsaved field values.
+        self._notice_suspended = tuple(
+            tag
+            for tag in getattr(self, "_dialog_sizes", {})
+            if tag != "notice" and dpg.does_item_exist(tag) and dpg.is_item_shown(tag)
+        )
+        for tag in self._notice_suspended:
+            dpg.hide_item(tag)
         with self._dialog_window(
             tag="notice",
             label=title,
@@ -99,7 +118,7 @@ class DesktopWorkflows:
                 value = dpg.get_value("notice-choice") if choices else None
                 if choices and value not in choices:
                     return
-                dpg.delete_item("notice")
+                self._dismiss_notice()
                 if action:
                     try:
                         action(value) if choices else action()
@@ -107,10 +126,16 @@ class DesktopWorkflows:
                         self.notice("Operation failed", str(exc))
 
             with dpg.group(horizontal=True):
-                dpg.add_button(label="Confirm" if action else "OK", callback=accept)
+                dpg.add_button(
+                    label="Confirm" if action else "OK",
+                    callback=accept,
+                    tag="notice-confirm",
+                )
                 if action:
                     dpg.add_button(
-                        label="Cancel", callback=lambda: dpg.delete_item("notice")
+                        label="Cancel",
+                        callback=self._dismiss_notice,
+                        tag="notice-cancel",
                     )
 
     def _unfinished(self):
@@ -121,7 +146,7 @@ class DesktopWorkflows:
 
     def escape(self, *_):
         if dpg.does_item_exist("notice"):
-            dpg.delete_item("notice")
+            self._dismiss_notice()
         elif dpg.does_item_exist("edit-form"):
             self.form_close()
         elif dpg.does_item_exist("details-dialog"):
