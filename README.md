@@ -65,7 +65,7 @@ Desktop–phone transfers use authenticated but **unencrypted local HTTP**. Pair
 
 ## Build from source
 
-To run the desktop app, use CPython 3.10 or newer with Tk support and run [`run_bookledger.bat`](https://github.com/hectordoesgorug/BookLedger/blob/v1.2.0/run_bookledger.bat). To build the Windows portable package, use 64-bit CPython 3.14.6 and the pinned requirements:
+To run the desktop app, use 64-bit Windows with a compatible graphics driver and CPython 3.10 or newer, then run [`run_bookledger.bat`](run_bookledger.bat). To build the Windows portable package, use 64-bit CPython 3.14.6 and the pinned requirements:
 
 ```powershell
 py -3.14 -m venv .venv

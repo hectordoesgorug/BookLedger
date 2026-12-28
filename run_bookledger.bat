@@ -25,7 +25,7 @@ if errorlevel 1 (
 )
 
 set "NEEDS_INSTALL=0"
-"%PYTHON%" -c "import importlib.metadata as m, bookledger; from pathlib import Path; d=m.distribution('bookledger'); assert any(e.name=='bookledger' and e.value=='bookledger.app:main' for e in d.entry_points); assert Path(bookledger.__file__).resolve().is_relative_to((Path.cwd()/'src'/'bookledger').resolve()); import PIL, ttkbootstrap" >nul 2>&1
+"%PYTHON%" -c "import importlib.metadata as m, bookledger; from pathlib import Path; d=m.distribution('bookledger'); assert any(e.name=='bookledger' and e.value=='bookledger.desktop:main' for e in d.entry_points); assert Path(bookledger.__file__).resolve().is_relative_to((Path.cwd()/'src'/'bookledger').resolve()); import PIL, dearpygui" >nul 2>&1
 if errorlevel 1 set "NEEDS_INSTALL=1"
 if not exist "%APP%" set "NEEDS_INSTALL=1"
 "%PYTHON%" -m pip check >nul 2>&1

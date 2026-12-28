@@ -2,6 +2,10 @@
 
 The MIT License in [`LICENSE`](LICENSE) applies to original BookLedger source code only. It does not relicense third-party libraries, platform runtimes, or artwork. This audit snapshot is dated 2026-11-16. It records source and dependency findings; it does not clear a particular release artifact for distribution.
 
+## Dear PyGui desktop migration
+
+The development branch replaces the desktop renderer with Dear PyGui 2.3.1. Its installed distribution metadata identifies the MIT license and includes the copyright and license text in `dearpygui-2.3.1.dist-info/licenses/LICENSE`. The packaging script stages that text under `licenses/dearpygui-2.3.1/`. The new executable specifications exclude Tkinter, Tcl/Tk integration, Pillow ImageTk, and ttkbootstrap. The historical dependency audit below describes the previous ttkbootstrap releases and is retained for traceability. Reconcile all native component notices against the exact Dear PyGui release artifacts before public distribution.
+
 ## AI-generated artwork
 
 Project records attribute the BookLedger application icon and banner to ChatGPT. The banner is present at `assets/banner.png` and `mobile/assets/banner.png`; these two files have identical SHA-256 hashes. The application icon assets are `assets/icon.ico` and `mobile/assets/icon/app_icon.png`; Flutter uses the latter as the launcher-icon source in `mobile/pubspec.yaml`.

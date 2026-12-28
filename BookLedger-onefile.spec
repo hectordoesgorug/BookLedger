@@ -12,7 +12,7 @@ from scripts.windows_version_info import build_version_info
 version_info = build_version_info(__version__)
 
 a = Analysis(
-    [str(ROOT / "src" / "bookledger" / "app.py")],
+    [str(ROOT / "src" / "bookledger" / "desktop.py")],
     pathex=[str(ROOT / "src")],
     binaries=[],
     datas=[(str(ROOT / "assets"), "assets")],
@@ -20,7 +20,7 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[str(ROOT / "scripts" / "zeroconf_path.py")],
-    excludes=["zeroconf"],
+    excludes=["zeroconf", "tkinter", "_tkinter", "ttkbootstrap", "PIL.ImageTk"],
     noarchive=False,
     optimize=0,
 )

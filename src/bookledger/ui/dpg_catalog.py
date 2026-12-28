@@ -11,7 +11,14 @@ import time
 import dearpygui.dearpygui as dpg
 from PIL import Image, ImageOps
 from bookledger.ui.dpg_pacing import FramePacer
-from bookledger.ui.dpg_window import USER, client_resize, client_size, own_window
+from bookledger.ui.dpg_window import (
+    USER,
+    client_resize,
+    client_size,
+    own_window,
+    work_area,
+)
+from bookledger.resources import resource_path
 from bookledger.ui.catalog_text import catalog_display_title, truncate_to_two_lines
 from bookledger.ui.genre_colors import genre_label_colors
 
@@ -20,7 +27,7 @@ PREVIEW = (166, 249)
 BUFFER_ROWS = 1
 TEXTURE_LIMIT = 64
 WORKERS = 2
-TITLE = "BookLedger - Dear PyGui development"
+TITLE = "BookLedger - Book collection manager"
 
 
 def rgb(value):
@@ -38,14 +45,17 @@ SIDEBAR = rgb("#0b2e40")
 
 
 def photo_key(row, data_dir):
-    path = (data_dir / row["photo_path"]).resolve()
-    path.relative_to(data_dir.resolve())
+    # Never resolve a corrupted photo reference outside the portable library.
+    data_dir = Path(data_dir).resolve()
+    sold = row.get("status") == "Sold"
     try:
+        path = (data_dir / row["photo_path"]).resolve()
+        path.relative_to(data_dir)
         stat = path.stat()
         revision = (stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
-    except OSError:
-        revision = None
-    return path, revision, row["status"] == "Sold"
+    except (OSError, ValueError, TypeError, KeyError):
+        return data_dir, None, sold
+    return path, revision, sold
 
 
 def decode_cover(key):
@@ -190,14 +200,20 @@ class Catalog:
                 dpg.add_drawlist(1026, 1, tag="cards")
             dpg.add_text("0 physical copy/copies shown", tag="count", color=MUTED)
             dpg.add_text("", tag="version-label", color=MUTED)
+        left, top, right, bottom = work_area()
+        width = max(1000, min(1280, right - left - 20))
+        height = max(650, min(850, bottom - top - 45))
+        icon = str(resource_path("assets", "icon.ico"))
         dpg.create_viewport(
             title=TITLE,
-            width=1280,
-            height=850,
-            x_pos=0,
-            y_pos=0,
-            min_width=680,
-            min_height=540,
+            small_icon=icon,
+            large_icon=icon,
+            width=width,
+            height=height,
+            x_pos=left,
+            y_pos=top,
+            min_width=1000,
+            min_height=650,
             max_width=2560,
             max_height=1440,
             vsync=True,
@@ -209,7 +225,7 @@ class Catalog:
         dpg.render_dearpygui_frame()
         self.hwnd = own_window(TITLE)
         self.pacer = FramePacer(self.hwnd)
-        client_resize(self.hwnd, 1280, 850)
+        client_resize(self.hwnd, width, height)
         self.pump()
 
     def _theme(self):
@@ -230,6 +246,13 @@ class Catalog:
                     ("Header", TEAL),
                     ("HeaderHovered", TEAL),
                     ("HeaderActive", TEAL),
+                    ("Tab", SURFACE),
+                    ("TabHovered", TEAL),
+                    ("TabSelected", TEAL),
+                    ("TabDimmedSelected", TEAL),
+                    ("TitleBg", SURFACE),
+                    ("TitleBgActive", TEAL),
+                    ("CheckMark", TEAL),
                     ("ScrollbarBg", PAGE),
                     ("ScrollbarGrab", rgb("#bfc6ca")),
                     ("ScrollbarGrabHovered", rgb("#d1d9df")),

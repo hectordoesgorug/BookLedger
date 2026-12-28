@@ -40,6 +40,7 @@ class DesktopSession:
     def __init__(self, paths: AppPaths, *, isolated=False):
         self.paths = paths
         self.isolated = isolated
+        self.mobile_enabled = not isolated
         paths.prepare()
         self.db = Database(paths.database)
         paths.migrate_legacy_photos(self.db)
@@ -90,6 +91,10 @@ class DesktopSession:
             config_store=self.config_store,
         )
         self.provider_settings = self.provider_settings_store.load()
+        if self._configuration_warnings and not self.provider_settings_store.warning:
+            self.provider_settings_store.warning = " ".join(
+                self._configuration_warnings
+            )
         self.catalog = CatalogService(
             self.db, paths.data, config_store=self.config_store
         )
@@ -123,12 +128,14 @@ class DesktopSession:
         self._log_event("application_started")
 
     def _load_api_credentials(self):
-        return {
-            key: value
-            if isinstance(value := self.config_store.get(("api_keys", key), ""), str)
-            else ""
-            for key in ("google_books", "bigbook", "hardcover")
-        }
+        credentials = {}
+        for key in ("google_books", "bigbook", "hardcover"):
+            try:
+                value = self.config_store.get(("api_keys", key), "")
+            except (OSError, ValueError):
+                value = ""
+            credentials[key] = value if isinstance(value, str) else ""
+        return credentials
 
     def refresh_metadata(self):
         self.metadata_lookup = MetadataLookupService(
@@ -152,6 +159,8 @@ class DesktopSession:
     def _record_mobile_activity(self, event):
         try:
             self.mobile_activity_store.record(event)
+        except Exception:
+            self._log_event("mobile_activity_failed")
         finally:
             self.mobile_events.put(("activity", None))
 

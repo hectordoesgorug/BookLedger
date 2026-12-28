@@ -12,8 +12,12 @@ def test_prepare_stages_onefile_executable_without_changing_it(tmp_path, monkeyp
     executable.write_bytes(b"one-file executable")
     apk = tmp_path / "BookLedger-Android.apk"
     apk.write_bytes(b"signed apk")
-    monkeypatch.setattr(prepare_portable_distribution, "_copy_zeroconf_source", lambda _bundle: None)
-    monkeypatch.setattr(prepare_portable_distribution, "_copy_licenses", lambda _bundle: None)
+    monkeypatch.setattr(
+        prepare_portable_distribution, "_copy_zeroconf_source", lambda _bundle: None
+    )
+    monkeypatch.setattr(
+        prepare_portable_distribution, "_copy_licenses", lambda _bundle: None
+    )
 
     prepare_portable_distribution.prepare(bundle, apk)
 
@@ -26,17 +30,29 @@ def test_prepare_stages_onefile_executable_without_changing_it(tmp_path, monkeyp
     assert not (bundle / "_internal").exists()
 
 
-def test_copy_licenses_includes_ttkbootstrap_icon_font_license(tmp_path):
+def test_copy_licenses_includes_dearpygui_license_without_tk(tmp_path):
     prepare_portable_distribution._copy_licenses(tmp_path)
 
-    license_text = (tmp_path / "licenses" / "Bootstrap-Icons" / "LICENSE").read_text()
-    assert license_text.startswith("The MIT License (MIT)")
+    license_text = (tmp_path / "licenses" / "dearpygui-2.3.1" / "LICENSE").read_text()
+    assert license_text.startswith("MIT License")
+    assert "Dear PyGui" in license_text
+    assert not (tmp_path / "licenses" / "Bootstrap-Icons").exists()
+    assert not (tmp_path / "licenses" / "Tcl-Tk").exists()
     assert (tmp_path / "licenses" / "Pillow-Dependencies" / "LIBAVIF.txt").is_file()
-    assert (tmp_path / "licenses" / "Pillow-Dependencies" / "AOM-Patent-License-1.0.html").is_file()
-    assert (tmp_path / "licenses" / "Pillow-Dependencies" / "AOM-Patent-License-Statement.pdf").is_file()
+    assert (
+        tmp_path / "licenses" / "Pillow-Dependencies" / "AOM-Patent-License-1.0.html"
+    ).is_file()
+    assert (
+        tmp_path
+        / "licenses"
+        / "Pillow-Dependencies"
+        / "AOM-Patent-License-Statement.pdf"
+    ).is_file()
     assert (tmp_path / "licenses" / "Android" / "Apache-2.0.txt").is_file()
     assert (tmp_path / "licenses" / "Android" / "Flutter-engine-LICENSE.txt").is_file()
-    assert (tmp_path / "licenses" / "Python" / "Python-THIRD-PARTY-LICENSES.rst").is_file()
+    assert (
+        tmp_path / "licenses" / "Python" / "Python-THIRD-PARTY-LICENSES.rst"
+    ).is_file()
 
 
 def test_prepare_rejects_bundle_without_bookledger_executable(tmp_path):

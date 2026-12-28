@@ -63,3 +63,11 @@ def client_resize(hwnd, width, height):
         height + outer.bottom - outer.top - h,
         0x0002 | 0x0004,
     )
+
+
+def work_area():
+    """Return the primary work area, excluding the taskbar."""
+    rect = W.RECT()
+    if USER.SystemParametersInfoW(0x0030, 0, C.byref(rect), 0):
+        return rect.left, rect.top, rect.right, rect.bottom
+    return 0, 0, USER.GetSystemMetrics(0), USER.GetSystemMetrics(1)

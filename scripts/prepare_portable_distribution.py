@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ZEROCONF_VERSION = "0.153.0"
 LICENSED_DISTRIBUTIONS = (
     "Pillow",
-    "ttkbootstrap",
+    "dearpygui",
     "qrcode",
     "ifaddr",
     "PyInstaller",
@@ -74,13 +74,6 @@ def _copy_licenses(bundle: Path) -> None:
             shutil.copy2(source, target)
             break
 
-    icon_license = Path(distribution("ttkbootstrap").locate_file("ttkbootstrap/assets/icons/LICENSE"))
-    if not icon_license.is_file():
-        raise RuntimeError("The ttkbootstrap icon asset license was not found.")
-    target = license_root / "Bootstrap-Icons" / "LICENSE"
-    target.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(icon_license, target)
-
     pillow_licenses = ROOT / "licenses" / "Pillow-Dependencies"
     shutil.copytree(pillow_licenses, license_root / "Pillow-Dependencies", dirs_exist_ok=True)
     android_licenses = ROOT / "licenses" / "Android"
@@ -111,15 +104,6 @@ def prepare(bundle: Path, android_apk: Path | None = None) -> None:
     (bundle / "backups").mkdir(exist_ok=True)
     _copy_zeroconf_source(bundle)
     _copy_licenses(bundle)
-    tcltk_license = ROOT / "licenses" / "tcltk-8.6-license.terms"
-    target = bundle / "licenses" / "Tcl-Tk" / tcltk_license.name
-    target.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(tcltk_license, target)
-    tk_license = Path(sys.base_prefix) / "tcl" / "tk8.6" / "license.terms"
-    if tk_license.is_file():
-        target = bundle / "licenses" / "Tk" / "license.terms"
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(tk_license, target)
 
 
 if __name__ == "__main__":

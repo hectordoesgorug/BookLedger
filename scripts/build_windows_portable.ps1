@@ -14,7 +14,7 @@ if (-not (Test-Path -LiteralPath $python -PathType Leaf)) {
 
 Push-Location $repo
 try {
-    & $python -c "import importlib.metadata as m,sys; expected={'Pillow':'12.3.0','ttkbootstrap':'2.2.3','qrcode':'8.2','zeroconf':'0.153.0','ifaddr':'0.2.0','pyinstaller':'6.22.3','pyinstaller-hooks-contrib':'2026.8'}; actual={name:m.version(name) for name in expected}; mismatches={name:(actual[name],target) for name,target in expected.items() if actual[name] != target}; print('Build versions:', sys.version.split()[0], actual); assert sys.version_info[:3] == (3,14,6) and sys.maxsize > 2**32, 'Build requires 64-bit CPython 3.14.6'; assert not mismatches, f'Version mismatch: {mismatches}'"
+    & $python -c "import importlib.metadata as m,sys; expected={'Pillow':'12.3.0','dearpygui':'2.3.1','qrcode':'8.2','zeroconf':'0.153.0','ifaddr':'0.2.0','pyinstaller':'6.22.3','pyinstaller-hooks-contrib':'2026.8'}; actual={name:m.version(name) for name in expected}; mismatches={name:(actual[name],target) for name,target in expected.items() if actual[name] != target}; print('Build versions:', sys.version.split()[0], actual); assert sys.version_info[:3] == (3,14,6) and sys.maxsize > 2**32, 'Build requires 64-bit CPython 3.14.6'; assert not mismatches, f'Version mismatch: {mismatches}'"
     if ($LASTEXITCODE -ne 0) { throw 'The active .venv does not match the pinned Windows build requirements.' }
     & $python -m pip check
     if ($LASTEXITCODE -ne 0) { throw 'The build environment has inconsistent dependencies.' }

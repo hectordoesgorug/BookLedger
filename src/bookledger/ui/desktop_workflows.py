@@ -22,7 +22,6 @@ from bookledger.services.catalog import ValidationError, SALE_VOID_REASONS
 from bookledger.services.description_shortener import shorten_description
 from bookledger.services.isbn import normalize_isbn
 from bookledger.services.updates import check_for_updates, desktop_package
-from bookledger.ui import dpg_catalog as cr
 from bookledger.ui.windows_dialogs import choose_file
 
 IMAGE_FILTER = (
@@ -64,9 +63,7 @@ class DesktopWorkflows:
         ):
             dpg.add_text(str(message), wrap=520)
             if choices:
-                dpg.add_combo(
-                    choices, default_value=choices[0], width=480, tag="notice-choice"
-                )
+                dpg.add_combo(choices, default_value="", width=480, tag="notice-choice")
             if typed:
                 dpg.add_input_text(hint=f"Type {typed}", tag="notice-typed", width=480)
 
@@ -74,6 +71,8 @@ class DesktopWorkflows:
                 if typed and dpg.get_value("notice-typed") != typed:
                     return
                 value = dpg.get_value("notice-choice") if choices else None
+                if choices and value not in choices:
+                    return
                 dpg.delete_item("notice")
                 if action:
                     try:
@@ -137,6 +136,7 @@ class DesktopWorkflows:
             dpg.configure_item("form-photo", texture_tag=self.blank, width=1, height=1)
             dpg.delete_item(self.form_texture)
             self.form_texture = None
+        dpg.configure_item("form-photo-empty", show=not bool(self.form_photo))
         if not self.form_photo:
             return
         path = Path(self.form_photo)
@@ -144,7 +144,7 @@ class DesktopWorkflows:
             path = self.session.paths.data / path
         try:
             with Image.open(path) as src:
-                image = ImageOps.contain(src.convert("RGBA"), (230, 345))
+                image = ImageOps.contain(src.convert("RGBA"), (315, 400))
             self.form_texture = dpg.add_static_texture(
                 image.width,
                 image.height,
@@ -156,19 +156,26 @@ class DesktopWorkflows:
                 texture_tag=self.form_texture,
                 width=image.width,
                 height=image.height,
+                pos=(
+                    max(6, (350 - image.width) // 2),
+                    max(8, (420 - image.height) // 2),
+                ),
             )
             dpg.set_value("form-photo-label", path.name)
         except (OSError, ValueError):
             dpg.set_value("form-photo-label", "Photo unavailable")
 
-    def form_open(self, cid=None):
+    def form_open(self, cid=None, *, capture=None, batch=None):
         if dpg.does_item_exist("edit-form"):
             return
         existing = self.session.catalog.get_copy(cid) if cid is not None else {}
         if cid is not None and existing is None:
             return
         self.form_existing = existing
+        self.form_incoming = (batch, capture["capture_uuid"]) if capture else None
         self.form_photo = existing.get("photo_path", "") if existing else ""
+        if capture:
+            self.form_photo = str(capture["photo_path"])
         self.form_texture = None
         self.form_metadata = existing.get("metadata_source")
         self.form_metadata_status = existing.get("metadata_status") or "Manual entry"
@@ -190,27 +197,47 @@ class DesktopWorkflows:
                 minor = existing.get("srp_minor" if key == "srp" else "price_minor")
                 raw = "" if minor is None else f"{Decimal(minor) / 100:.2f}"
                 label += f" ({self.session.currency})"
+            if key == "isbn" and capture:
+                raw = capture.get("isbn") or ""
             if key == "location" and not raw:
                 raw = DEFAULT_LOCATION
             value = str(raw) if raw is not None else ""
             self.form_initial[key] = value
-            dpg.add_text(label)
-            if key in choices:
-                dpg.add_combo(
-                    list(choices[key]),
-                    default_value=value,
-                    width=width,
-                    tag="form-" + key,
-                )
-            else:
-                dpg.add_input_text(
-                    default_value=value,
-                    width=width,
-                    tag="form-" + key,
-                    multiline=key == "book_details",
-                    height=90 if key == "book_details" else 0,
-                    readonly=key == "srp",
-                )
+            width = 530 if width < 0 else width
+            label_width = 135 if width > 300 else 116
+            with dpg.group(horizontal=True):
+                dpg.add_text(label)
+                measured = dpg.get_text_size(label)[0]
+                dpg.add_spacer(width=max(0, label_width - measured - 8))
+                control = max(90, width - label_width - 10)
+                if key in choices:
+                    dpg.add_combo(
+                        list(choices[key]),
+                        default_value=value,
+                        width=control,
+                        tag="form-" + key,
+                    )
+                else:
+                    dpg.add_input_text(
+                        default_value=value,
+                        width=control,
+                        tag="form-" + key,
+                        multiline=key == "book_details",
+                        height=90 if key == "book_details" else 0,
+                        readonly=key == "srp"
+                        or (key == "price" and existing.get("status") == "Sold"),
+                        hint="No Data"
+                        if key
+                        in (
+                            "publisher",
+                            "publication_year",
+                            "edition",
+                            "page_count",
+                            "srp",
+                            "book_details",
+                        )
+                        else "",
+                    )
             dpg.add_text(
                 "",
                 tag="form-error-" + key,
@@ -218,9 +245,18 @@ class DesktopWorkflows:
                 wrap=width if width > 0 else 525,
                 show=False,
             )
+            if key == "price" and existing.get("status") == "Sold":
+                dpg.add_text(
+                    "Price is locked while Sold. Change status before editing.",
+                    wrap=250,
+                )
 
+        from bookledger.ui.dpg_window import client_size
+
+        vw, vh = client_size(self.hwnd)
         with dpg.window(
             tag="edit-form",
+            pos=(max(4, (vw - 960) // 2), max(4, (vh - 700) // 2)),
             label="Edit Book" if cid is not None else "Add Book",
             width=960,
             height=700,
@@ -229,69 +265,115 @@ class DesktopWorkflows:
             no_collapse=True,
         ):
             with dpg.group(horizontal=True):
-                with dpg.child_window(width=550, height=-1, border=True):
-                    dpg.add_text("Bibliographic Details", color=cr.TEAL)
-                    for key in ("title", "subtitle", "author", "isbn"):
-                        field(key)
-                    with dpg.group(horizontal=True):
-                        dpg.add_button(
-                            label="Look Up ISBN",
-                            callback=self.form_lookup,
-                            tag="lookup-button",
-                        )
-                        dpg.add_checkbox(
-                            label="Override ISBN Validation", tag="form-override"
-                        )
-                    for pair in (
-                        ("genre", "edition"),
-                        ("publisher", "page_count"),
-                        ("publication_year", "srp"),
-                    ):
+                with dpg.child_window(width=550, height=-1, border=False):
+                    with self.panel(428) as panel:
+                        self.heading("Bibliographic Details", dpg.top_container_stack())
+                        for key in ("title", "subtitle", "author", "isbn"):
+                            field(key)
                         with dpg.group(horizontal=True):
-                            for key in pair:
-                                with dpg.group():
-                                    field(key, 256)
-                    field("book_details")
-                    with dpg.group(horizontal=True):
-                        dpg.add_button(label="Shorten", callback=self.form_shorten)
-                        dpg.add_button(label="Review", callback=self.form_review)
-                    dpg.add_separator()
-                    dpg.add_text("Physical Copy Details", color=cr.TEAL)
-                    for pair in (("format", "location"), ("condition", "price")):
+                            dpg.add_button(
+                                label="Look Up ISBN",
+                                callback=self.form_lookup,
+                                tag="lookup-button",
+                            )
+                            dpg.add_checkbox(
+                                label="Override ISBN Validation", tag="form-override"
+                            )
+                        for pair in (
+                            ("genre", "edition"),
+                            ("publisher", "page_count"),
+                            ("publication_year", "srp"),
+                        ):
+                            with dpg.group(horizontal=True):
+                                for key in pair:
+                                    with dpg.group():
+                                        field(key, 256)
+                        field("book_details")
                         with dpg.group(horizontal=True):
-                            for key in pair:
-                                with dpg.group():
-                                    field(key, 256)
-                    with dpg.group(horizontal=True):
-                        dpg.add_button(label="Save Book", callback=self.form_save)
-                        dpg.add_button(label="Refresh", callback=self.form_lookup)
-                        dpg.add_button(label="Clear", callback=self.form_clear)
-                        dpg.add_button(label="Close", callback=self.form_close)
-                with dpg.child_window(width=-1, height=-1, border=True):
-                    dpg.add_text("Photo Preview", color=cr.TEAL)
-                    dpg.add_image(self.blank, tag="form-photo", width=230, height=345)
-                    dpg.add_button(
-                        label="Choose Photo *", callback=self.form_choose_photo
-                    )
-                    dpg.add_text("No Photo Selected", tag="form-photo-label", wrap=340)
-                    dpg.add_text(
-                        "",
-                        tag="form-error-photo_path",
-                        color=(235, 90, 90, 255),
-                        wrap=340,
-                        show=False,
-                    )
-                    dpg.add_separator()
-                    dpg.add_text("Metadata Status", color=cr.TEAL)
-                    dpg.add_text(
-                        self.form_metadata_status, tag="form-lookup-status", wrap=340
-                    )
-                    for provider in self.session.metadata_lookup.providers:
+                            dpg.add_button(label="Shorten", callback=self.form_shorten)
+                            dpg.add_button(label="Review", callback=self.form_review)
+                    dpg.add_spacer(height=6)
+                    with self.panel(150):
+                        self.heading("Physical Copy Details", dpg.top_container_stack())
+                        for pair in (("format", "location"), ("condition", "price")):
+                            with dpg.group(horizontal=True):
+                                for key in pair:
+                                    with dpg.group():
+                                        field(key, 256)
+                        with dpg.group(horizontal=True):
+                            dpg.add_text("Copy Photo *")
+                            dpg.add_text(
+                                "No Photo Selected", tag="form-photo-label", wrap=260
+                            )
+                            dpg.add_button(
+                                label="Choose Photo", callback=self.form_choose_photo
+                            )
                         dpg.add_text(
-                            provider.name + ": Not attempted",
-                            tag="form-provider-" + provider.name,
+                            "",
+                            tag="form-error-photo_path",
+                            color=(235, 90, 90, 255),
+                            wrap=520,
+                            show=False,
+                        )
+                    with dpg.table(
+                        header_row=False, policy=dpg.mvTable_SizingStretchSame
+                    ):
+                        for _ in range(4):
+                            dpg.add_table_column()
+                        with dpg.table_row():
+                            dpg.bind_item_theme(
+                                dpg.add_button(
+                                    label="Save Book", callback=self.form_save, width=-1
+                                ),
+                                self.primary_theme,
+                            )
+                            dpg.add_button(
+                                label="Refresh", callback=self.form_lookup, width=-1
+                            )
+                            dpg.add_button(
+                                label="Clear", callback=self.form_clear, width=-1
+                            )
+                            dpg.add_button(
+                                label="Cancel", callback=self.form_close, width=-1
+                            )
+                    if capture:
+                        dpg.add_button(
+                            label="Discard Incoming Capture",
+                            callback=lambda: self.discard_incoming(True),
+                            width=-1,
+                        )
+                with dpg.child_window(width=-1, height=-1, border=False):
+                    with self.panel(457):
+                        self.heading("Photo Preview", dpg.top_container_stack())
+                        with dpg.child_window(
+                            width=-1, height=420, border=True, tag="form-photo-area"
+                        ):
+                            dpg.add_image(
+                                self.blank, tag="form-photo", width=1, height=1
+                            )
+                            dpg.add_text(
+                                "No Photo Selected",
+                                tag="form-photo-empty",
+                                pos=(120, 196),
+                            )
+                    dpg.add_spacer(height=6)
+                    with self.panel(183):
+                        self.heading("Metadata Status", dpg.top_container_stack())
+                        dpg.add_text(
+                            self.form_metadata_status,
+                            tag="form-lookup-status",
                             wrap=340,
                         )
+                        from bookledger.provider_registry import PROVIDER_REGISTRY
+
+                        for provider in PROVIDER_REGISTRY:
+                            if provider.implemented:
+                                item = dpg.add_text(
+                                    provider.name + ": Not attempted",
+                                    tag="form-provider-" + provider.name,
+                                    wrap=340,
+                                )
+                                dpg.bind_item_font(item, self.small_font)
         self._photo_preview()
 
     def form_payload(self):
@@ -329,26 +411,46 @@ class DesktopWorkflows:
 
     def form_lookup(self):
         isbn = normalize_isbn(dpg.get_value("form-isbn"))
-        if not isbn:
+        if not isbn or getattr(self, "_lookup_busy", None) is self.form_token:
             return
         token = self.form_token
+        self._lookup_busy = token
         dpg.configure_item("lookup-button", enabled=False)
         dpg.set_value("form-lookup-status", "Looking up ISBN.")
+        if not hasattr(self, "_work_results"):
+            self._work_results = SimpleQueue()
+
+        def valid():
+            return (
+                dpg.does_item_exist("edit-form")
+                and self.form_token is token
+                and normalize_isbn(dpg.get_value("form-isbn")) == isbn
+            )
+
+        def on_status(name, status):
+            def apply(value, error):
+                tag = "form-provider-" + name
+                if valid() and dpg.does_item_exist(tag):
+                    dpg.set_value(tag, name + ": " + status)
+
+            self._work_results.put((apply, None, None))
 
         def finished(result, error):
+            if self._lookup_busy is token:
+                self._lookup_busy = None
             if not dpg.does_item_exist("edit-form") or self.form_token is not token:
                 return
             dpg.configure_item("lookup-button", enabled=True)
-            if normalize_isbn(dpg.get_value("form-isbn")) != isbn:
+            if not valid():
                 return
             if error:
-                dpg.set_value("form-lookup-status", "Metadata unavailable")
+                self.form_metadata_status = "Metadata unavailable"
+                dpg.set_value("form-lookup-status", self.form_metadata_status)
                 return
             self.form_metadata_status = result.status
             dpg.set_value("form-lookup-status", result.status)
             for name, status in result.provider_statuses.items():
-                if dpg.does_item_exist("form-provider-" + name):
-                    dpg.set_value("form-provider-" + name, name + ": " + status)
+                on_status(name, status)
             if result.values:
                 self.form_metadata = result.source
                 for key, _ in FORM_FIELDS:
@@ -359,8 +461,19 @@ class DesktopWorkflows:
                         and not dpg.get_value("form-" + key)
                     ):
                         dpg.set_value("form-" + key, str(raw))
+                        if (
+                            key == "book_details"
+                            and self.form_original is None
+                            and self.form_shortened is None
+                        ):
+                            self.form_original = str(raw).strip()
 
-        self._work(lambda: self.session.metadata_lookup.lookup(isbn), finished)
+        self._work(
+            lambda: self.session.metadata_lookup.lookup(
+                isbn, on_provider_status=on_status
+            ),
+            finished,
+        )
 
     def form_shorten(self):
         original = dpg.get_value("form-book_details")
@@ -404,13 +517,28 @@ class DesktopWorkflows:
                     )
                 else:
                     service.create_copy(
-                        payload, isbn_override=override, existing_book_id=book_id
+                        payload,
+                        isbn_override=override,
+                        existing_book_id=book_id,
+                        copy_uuid=self.form_incoming[1] if self.form_incoming else None,
                     )
             except ValidationError as exc:
                 self.form_errors(exc.errors)
                 return
+            except Exception as exc:
+                self.notice("Save failed", str(exc))
+                return
+            self.session._log_event(
+                "physical_copy_edited" if self.form_existing else "physical_copy_added",
+                copy_id=self.form_existing.get("copy_id")
+                if self.form_existing
+                else None,
+            )
+            incoming = self.form_incoming
             self._close_form()
             self.show(self.page)
+            if incoming:
+                self.finish_incoming(*incoming)
 
         if self.form_existing:
             persist()
@@ -449,6 +577,9 @@ class DesktopWorkflows:
         self.form_texture = None
 
     def form_close(self):
+        if self.form_incoming:
+            self.discard_incoming()
+            return
         changed = any(
             dpg.get_value("form-" + key) != self.form_initial[key]
             for key, _ in FORM_FIELDS
@@ -464,20 +595,46 @@ class DesktopWorkflows:
             self._close_form()
 
     def form_clear(self):
+        if self.form_incoming:
+            self.discard_incoming(True)
+            return
+
         def clear():
-            cid = self.form_existing.get("copy_id")
-            self._close_form()
-            self.form_open(cid)
+            self.form_token = object()
+            self._lookup_busy = None
+            dpg.configure_item("lookup-button", enabled=True)
+            for key, _ in FORM_FIELDS:
+                value = (
+                    DEFAULT_LOCATION
+                    if key == "location"
+                    else self.form_initial["price"]
+                    if key == "price" and self.form_existing.get("status") == "Sold"
+                    else ""
+                )
+                dpg.set_value("form-" + key, value)
+            self.session.photos.discard_staged(self.form_photo)
+            self.form_photo = ""
+            self.form_metadata = None
+            self.form_metadata_status = "Manual entry"
+            self.form_original = None
+            self.form_shortened = None
+            dpg.set_value("form-override", False)
+            dpg.set_value("form-photo-label", "No Photo Selected")
+            dpg.set_value("form-lookup-status", "Manual entry")
+            self.form_errors({})
+            self._photo_preview()
 
         self.notice(
             "Clear Book Form?",
-            "Discard the current unsaved changes and reset the form?",
+            "Discard the current unsaved entries and reset the form?",
             clear,
         )
 
     def workflow(self, action, cid=None):
         self.close_context()
         if action == "add":
+            if getattr(self, "mobile_reception", False):
+                return
             self.form_open()
             return
         if action == "backup":
@@ -525,24 +682,134 @@ class DesktopWorkflows:
             else:
                 change()
         elif action == "poster":
-            templates = self.session.posters.list_templates()
-            if not templates:
+            if row["status"] == "Sold":
                 self.notice(
-                    "Create Poster", "Create a poster template in Settings first."
+                    "Create Poster", "A poster cannot be generated for a Sold copy."
                 )
                 return
-            labels = {str(t["name"]): t for t in templates}
+            if row["status"] == "Not for Sale":
+                self.notice(
+                    "Create Poster",
+                    "This copy is marked Not for Sale. Generate a poster anyway?",
+                    lambda: self.poster_for_copy(row),
+                )
+            else:
+                self.poster_for_copy(row)
+
+    def poster_for_copy(self, row):
+        templates = self.session.posters.list_templates()
+        if not templates:
             self.notice(
                 "Create Poster",
-                "Choose a saved template.",
-                lambda name: self.notice(
-                    "Poster saved", self.session.posters.export(labels[name], row)
-                ),
-                choices=list(labels),
+                "Create or select a poster template first in Settings / Poster Setup.",
             )
+            return
+        template_id = self.session.config_store.get(
+            ("preferences", "poster_template_id")
+        )
+        template = next(
+            (item for item in templates if item["id"] == template_id), templates[0]
+        )
+        if dpg.does_item_exist("copy-poster-dialog"):
+            dpg.delete_item("copy-poster-dialog")
+        self.copy_poster_row = row
+        self.copy_poster_template = template
+        self.copy_poster_texture = None
+        with dpg.window(
+            tag="copy-poster-dialog",
+            label="Create Poster",
+            modal=True,
+            width=580,
+            height=700,
+            no_close=True,
+        ):
+            if len(str(row.get("title") or "").strip()) > 50 and any(
+                el.get("field") == "Title" for el in template["elements"]
+            ):
+                dpg.add_input_text(
+                    label="Shorter title (poster only)",
+                    tag="copy-poster-title",
+                    width=345,
+                )
+                dpg.add_button(label="Preview", callback=self.preview_copy_poster)
+            dpg.add_image(self.blank, tag="copy-poster-image", width=1, height=1)
+            dpg.add_text("", tag="copy-poster-error", wrap=550)
+            with dpg.group(horizontal=True):
+                dpg.add_button(label="Export Poster", callback=self.export_copy_poster)
+                dpg.add_button(label="Close", callback=self.close_copy_poster)
+        if not dpg.does_item_exist("copy-poster-title"):
+            self.preview_copy_poster()
+
+    def preview_copy_poster(self):
+        title = (
+            dpg.get_value("copy-poster-title")
+            if dpg.does_item_exist("copy-poster-title")
+            else None
+        )
+        try:
+            image = self.session.posters.render(
+                self.copy_poster_template, self.copy_poster_row, shortened_title=title
+            ).convert("RGBA")
+            image.thumbnail((530, 550))
+            if self.copy_poster_texture:
+                dpg.configure_item("copy-poster-image", texture_tag=self.blank)
+                dpg.delete_item(self.copy_poster_texture)
+            self.copy_poster_texture = dpg.add_static_texture(
+                image.width,
+                image.height,
+                array("f", (v / 255 for v in image.tobytes())),
+                parent="textures",
+            )
+            dpg.configure_item(
+                "copy-poster-image",
+                texture_tag=self.copy_poster_texture,
+                width=image.width,
+                height=image.height,
+            )
+            dpg.set_value("copy-poster-error", "")
+        except Exception as exc:
+            dpg.set_value("copy-poster-error", str(exc))
+
+    def export_copy_poster(self):
+        title = (
+            dpg.get_value("copy-poster-title")
+            if dpg.does_item_exist("copy-poster-title")
+            else None
+        )
+        row = self.copy_poster_row
+        output = self.session.paths.posters / f"{row['copy_code']}.png"
+
+        def export():
+            try:
+                result = self.session.posters.export(
+                    self.copy_poster_template, row, shortened_title=title
+                )
+            except Exception as exc:
+                dpg.set_value("copy-poster-error", str(exc))
+                return
+            self.close_copy_poster()
+            self.notice("Poster saved", result)
+
+        if output.exists():
+            self.notice(
+                "Replace poster", f"{output.name} already exists. Replace it?", export
+            )
+        else:
+            export()
+
+    def close_copy_poster(self):
+        if dpg.does_item_exist("copy-poster-dialog"):
+            dpg.delete_item("copy-poster-dialog")
+        if self.copy_poster_texture and dpg.does_item_exist(self.copy_poster_texture):
+            dpg.delete_item(self.copy_poster_texture)
+        self.copy_poster_texture = None
 
     def _mutation(self, fn):
-        fn()
+        try:
+            fn()
+        except Exception as exc:
+            self.notice("Operation failed", str(exc))
+            return
         self.show(self.page)
 
     def theme_changed(self, sender, value):
@@ -562,10 +829,11 @@ class DesktopWorkflows:
 
     def save_logo_link(self):
         try:
-            self.session.config_store.set(
-                ("preferences", "shop_url"),
-                normalize_shop_url(dpg.get_value("logo-link")),
-            )
+            url = normalize_shop_url(dpg.get_value("logo-link"))
+            if url is None:
+                raise ValueError("Enter a valid HTTP or HTTPS shop URL.")
+            self.session.config_store.set(("preferences", "shop_url"), url)
+            self.notice("Shop link", "Shop link saved.")
         except ValueError as exc:
             self.notice("Invalid URL", str(exc))
 
@@ -585,14 +853,14 @@ class DesktopWorkflows:
             )
             self.session.refresh_metadata()
             self.show("Settings")
-            dpg.set_value("settings-tabs", "setting-tab-2")
+            self.settings_select(2)
 
         if action == "Save":
             save()
         elif action == "Remove":
             self.notice("Remove API credential?", "Remove the saved credential?", save)
         else:
-            self._unfinished()
+            self.test_credential(pid, value)
 
     def poster_upload(self):
         path = choose_file(
@@ -617,7 +885,7 @@ class DesktopWorkflows:
             def discard():
                 self.session.posters.discard_template(row["id"])
                 self.show("Settings")
-                dpg.set_value("settings-tabs", "setting-tab-4")
+                self.settings_select(4)
 
             self.notice("Discard Template", "Remove this saved template?", discard)
 
@@ -652,14 +920,18 @@ class DesktopWorkflows:
 
         def refresh():
             self.show("Settings")
-            dpg.set_value("settings-tabs", "setting-tab-" + str(tab))
+            self.settings_select(tab)
 
         try:
             if method == "create_backup":
                 path = session.backups.create_backup()
+                session._log_event("backup_created")
                 self.notice("Backup complete", f"Backup saved to:\n{path}")
             elif method == "verify_database":
                 report = session.verifier.verify()
+                session._log_event(
+                    "database_verified" if report.ok else "database_verification_failed"
+                )
                 self.notice("Database check", report.message)
             elif method == "restore_latest":
                 cid = session.lifecycle.restore_latest()
@@ -696,6 +968,7 @@ class DesktopWorkflows:
 
                 def restore():
                     recovery = session.backups.restore_backup(path)
+                    session._log_event("backup_restored")
                     session.currency = session.currency_service.reconcile()
                     refresh()
                     self.notice(
@@ -763,6 +1036,18 @@ class DesktopWorkflows:
                     session._open_path(session.paths.log_file)
                 else:
                     self.notice("Diagnostic log", "No log has been written.")
+            elif method == "open_isbn_lookup_test":
+                self.lookup_diagnostic()
+            elif method == "export_apk":
+                self.export_apk()
+            elif method == "_change_shop_logo":
+                self.shop_logo()
+            elif method == "_clear_shop_logo":
+                self.shop_logo(True)
+            elif method == "clear_log":
+                self.clear_log()
+            elif method == "purge_data":
+                self.purge_data()
             elif method == "_clear_shop_url":
                 session.config_store.set(("preferences", "shop_url"), "")
                 refresh()
@@ -775,5 +1060,458 @@ class DesktopWorkflows:
         self._closing = True
         if dpg.does_item_exist("edit-form"):
             self._close_form()
+        cancel = getattr(self, "update_cancel", None)
+        if cancel:
+            cancel.set()
         self.session.close()
         super().close()
+
+    def update_refresh_view(self):
+        result = getattr(self, "update_result", None)
+        busy = bool(getattr(self, "update_cancel", None))
+        if not dpg.does_item_exist("update-check"):
+            return
+        if result:
+            dpg.set_value(
+                "update-versions",
+                f"Installed: {result.installed}   Available: {result.available or 'Unknown'}",
+            )
+            dpg.set_value("update-message", f"{result.state}: {result.message}")
+            dpg.set_value("update-notes", result.notes)
+        dpg.configure_item("update-check", enabled=not busy)
+        if dpg.does_item_exist("update_open_release"):
+            dpg.configure_item(
+                "update_open_release", enabled=bool(result and result.release_url)
+            )
+            dpg.configure_item(
+                "update_download",
+                enabled=bool(
+                    result and result.state == "Update Available" and not busy
+                ),
+            )
+            dpg.configure_item("update_cancel_download", enabled=busy)
+            dpg.configure_item(
+                "update_open_download_folder",
+                enabled=bool(getattr(self, "verified_update", None)),
+            )
+
+    def update_open_release(self):
+        result = getattr(self, "update_result", None)
+        if result and result.release_url:
+            webbrowser.open(result.release_url)
+
+    def update_download(self):
+        from bookledger.services.update_download import (
+            download_update,
+            DownloadCancelled,
+        )
+
+        result = getattr(self, "update_result", None)
+        if (
+            not result
+            or result.state != "Update Available"
+            or getattr(self, "update_cancel", None)
+        ):
+            return
+        cancel = threading.Event()
+        self.update_cancel = cancel
+        self.verified_update = None
+        self.update_refresh_view()
+        dpg.configure_item("update-status", show=True)
+        dpg.configure_item("update-progress", show=True)
+        dpg.set_value("update-status", "Downloading and verifying update.")
+
+        def progress(state, received, total):
+            self._work_results.put(
+                (
+                    lambda value, error: self.update_progress(*value),
+                    (state, received, total),
+                    None,
+                )
+            )
+
+        if not hasattr(self, "_work_results"):
+            self._work_results = SimpleQueue()
+
+        def done(path, error):
+            self.update_cancel = None
+            self.verified_update = path if error is None else None
+            self.update_refresh_view()
+            if dpg.does_item_exist("update-status"):
+                message = (
+                    "Download canceled."
+                    if isinstance(error, DownloadCancelled)
+                    else str(error)
+                    if error
+                    else f"Verified: {path.name}. Close BookLedger and follow the manual installation instructions."
+                )
+                dpg.set_value("update-status", message)
+
+        staging = (
+            self.session.paths.root / "update-downloads"
+            if self.session.isolated
+            else None
+        )
+        self._work(
+            lambda: download_update(result, cancel, staging=staging, progress=progress),
+            done,
+        )
+
+    def update_progress(self, state, received, total):
+        if dpg.does_item_exist("update-progress"):
+            dpg.set_value("update-progress", received / max(1, total))
+            dpg.set_value("update-status", f"{state}: {received:,} / {total:,} bytes")
+
+    def update_cancel_download(self):
+        cancel = getattr(self, "update_cancel", None)
+        if cancel:
+            cancel.set()
+            dpg.set_value("update-status", "Canceling download.")
+
+    def update_open_download_folder(self):
+        path = getattr(self, "verified_update", None)
+        if path:
+            self.session._open_path(path.parent)
+
+    def lookup_diagnostic(self):
+        if dpg.does_item_exist("lookup-diagnostic"):
+            dpg.delete_item("lookup-diagnostic")
+        with dpg.window(
+            tag="lookup-diagnostic",
+            label="ISBN Lookup Test",
+            modal=True,
+            width=630,
+            height=520,
+            no_close=True,
+        ):
+            dpg.add_input_text(
+                label="ISBN",
+                tag="diagnostic-isbn",
+                default_value="9780306406157",
+                width=360,
+            )
+            dpg.add_button(
+                label="Test Lookup",
+                callback=self.run_lookup_diagnostic,
+                tag="diagnostic-run",
+            )
+            dpg.add_input_text(
+                tag="diagnostic-results",
+                multiline=True,
+                readonly=True,
+                width=-1,
+                height=395,
+            )
+            dpg.add_button(
+                label="Close", callback=lambda: dpg.delete_item("lookup-diagnostic")
+            )
+
+    def run_lookup_diagnostic(self):
+        isbn = normalize_isbn(dpg.get_value("diagnostic-isbn"))
+        if not isbn:
+            return
+        dpg.configure_item("diagnostic-run", enabled=False)
+        dpg.set_value("diagnostic-results", "Testing configured providers.")
+
+        def done(result, error):
+            if not dpg.does_item_exist("diagnostic-run"):
+                return
+            dpg.configure_item("diagnostic-run", enabled=True)
+            if error:
+                dpg.set_value("diagnostic-results", "Lookup failed.")
+                return
+            lines = [
+                result.status,
+                *[f"{k}: {v}" for k, v in result.provider_statuses.items()],
+                "",
+                *[f"{k}: {v}" for k, v in result.values.items()],
+            ]
+            dpg.set_value("diagnostic-results", "\n".join(lines))
+
+        self._work(lambda: self.session.metadata_lookup.lookup(isbn), done)
+
+    def test_credential(self, pid, value):
+        from bookledger.provider_registry import PROVIDERS_BY_ID
+
+        def done(result, error):
+            if error:
+                self.notice("Sample metadata lookup", "Lookup failed.")
+                return
+            message = result.status
+            if result.failure_kind:
+                message += f" ({result.failure_kind})"
+            self.notice("Sample metadata lookup", message)
+
+        self._work(
+            lambda: PROVIDERS_BY_ID[pid].factory(value).lookup("9780306406157"), done
+        )
+
+    def preference_move(self, kind, direction):
+        catalog = self.session.catalog
+        values = list(
+            getattr(
+                catalog, "list_" + ("locations" if kind == "location" else kind + "s")
+            )()
+        )
+        current = dpg.get_value("pref-" + kind)
+        if current not in values:
+            return
+        index = values.index(current)
+        target = index + direction
+        if not 0 <= target < len(values):
+            return
+        # Not Specified remains the fixed location default.
+        if kind == "location" and (
+            current == DEFAULT_LOCATION or values[target] == DEFAULT_LOCATION
+        ):
+            return
+        values[index], values[target] = values[target], values[index]
+        self.session.config_store.set(
+            (
+                "preferences",
+                {"genre": "genres", "format": "formats", "location": "locations"}[kind],
+            ),
+            values,
+        )
+        dpg.configure_item("pref-" + kind, items=values)
+        dpg.set_value("pref-" + kind, current)
+
+    def preference_count(self, kind, value):
+        catalog = self.session.catalog
+        count = (
+            catalog.location_assignment_count(value)
+            if kind == "location"
+            else catalog.value_assignment_count(kind, value)
+        )
+        dpg.set_value("pref-count-" + kind, f"{count} assigned copy/copies")
+
+    def shop_logo(self, clear=False):
+        from bookledger.resources import store_shop_logo, remove_obsolete_shop_logo
+
+        old = self.session.config_store.get(("preferences", "shop_logo_path"), "")
+        if clear:
+            reference = ""
+        else:
+            path = choose_file(
+                self.hwnd, self.session.paths.root, "Choose Shop Logo", IMAGE_FILTER
+            )
+            if not path:
+                return
+            stored = store_shop_logo(path, self.session.paths.assets)
+            reference = stored.relative_to(self.session.paths.data.resolve()).as_posix()
+        self.session.config_store.set(("preferences", "shop_logo_path"), reference)
+        if old and old != reference:
+            remove_obsolete_shop_logo(self.session.paths.data, old)
+        self.refresh_shop_logo()
+        self.notice(
+            "Shop logo", "Default logo restored." if clear else "Shop logo updated."
+        )
+
+    def open_shop_link(self):
+        url = normalize_shop_url(
+            self.session.config_store.get(("preferences", "shop_url"), "")
+        )
+        if url:
+            webbrowser.open(url, new=2)
+
+    def apply_currency(self):
+        destination = dpg.get_value("currency-select")
+        if destination == self.session.currency:
+            return
+        service = self.session.currency_service
+
+        def apply(choice):
+            if choice == "Keep existing amounts":
+                service.set_currency(destination, convert=False)
+                self.session.currency = service.current()
+                self.show("Settings")
+                self.settings_select(5)
+            else:
+                self.currency_preview(self.session.currency, destination)
+
+        if not any(service.monetary_counts().values()):
+            apply("Keep existing amounts")
+            return
+        self.notice(
+            "Change Currency",
+            "Convert stored prices, sale history and SRPs, or keep their numeric amounts in the new currency?",
+            apply,
+            choices=["Convert using current reference rate", "Keep existing amounts"],
+        )
+
+    def currency_preview(self, source, destination):
+        service = self.session.currency_service
+
+        def done(rate, error):
+            if error:
+                self.notice("Currency Conversion Failed", str(error))
+                return
+            counts = service.monetary_counts(source=source)
+            message = (
+                f"Source: {source}  Destination: {destination}\nRate: 1 {source} = {rate['rate']} {destination}\n"
+                f"Observation date: {rate['rate_date']}  Source: {rate['source']}\n"
+                f"{counts['asking_prices']} asking prices, {counts['sales']} sales (including voided), {counts['srps']} SRPs. "
+                "A recovery backup will be created before conversion."
+            )
+
+            def convert():
+                service.set_currency(
+                    destination, convert=True, rate_info=rate, source=source
+                )
+                self.session.currency = service.current()
+                self.show("Settings")
+                self.settings_select(5)
+
+            self.notice("Confirm Currency Conversion", message, convert)
+
+        self._work(lambda: service.exchange_rates.get_rate(source, destination), done)
+
+    def clear_log(self):
+        if not self.session._logging_enabled:
+            return
+
+        def clear():
+            session = self.session
+            session.configure_logging(False)
+            try:
+                path = session.paths.log_file
+                path.write_text("", encoding="utf-8")
+                for index in range(1, 6):
+                    Path(f"{path}.{index}").unlink(missing_ok=True)
+            finally:
+                session.configure_logging(True)
+            self.notice("Diagnostic log", "Diagnostic log cleared.")
+
+        self.notice(
+            "Clear diagnostic log?",
+            "Clear the activity log and rotated history?",
+            clear,
+        )
+
+    def purge_data(self):
+        def typed():
+            self.notice(
+                "Confirm Purge",
+                "Type PURGE to permanently reset BookLedger data:",
+                purge,
+                typed="PURGE",
+            )
+
+        def purge():
+            from bookledger.ui.desktop_session import DesktopSession
+
+            session = self.session
+            session.mobile_connection_service.stop()
+            session.configure_logging(False)
+            session._logging_enabled = False
+            config_paths = {
+                session.config_store.canonical_path,
+                session.config_store.active_path,
+            }
+            if session.config_store.fallback_path:
+                config_paths.add(session.config_store.fallback_path)
+            session.lifecycle.purge(
+                config_paths=config_paths, log_paths=(session.paths.log_file,)
+            )
+            session.paths.prepare()
+            from bookledger.config_store import AppConfigStore
+
+            store = AppConfigStore(
+                session.paths.provider_config,
+                None if session.isolated else session.paths.provider_config_fallback(),
+            )
+            store.set(("migration_state", "configuration_v1"), True)
+            store.set(("migration_state", "google_books_legacy_checked"), True)
+            self.session = DesktopSession(session.paths, isolated=session.isolated)
+            self.catalog = self.session.catalog
+            if self.session.mobile_enabled:
+                self.session.mobile_connection_service.start()
+            self.refresh_shop_logo()
+            self.appearance = "Light"
+            self.reset_colors()
+            self.show("Dashboard")
+            self.notice(
+                "Data reset",
+                "BookLedger data and settings were reset. Root-level backups were retained.",
+            )
+
+        self.notice(
+            "Reset BookLedger Data?",
+            "This permanently removes the library, photos, Trash, posters, settings, API credentials and log. Root-level backups are retained. Create a backup first if needed.",
+            typed,
+        )
+
+    def currency_dialog(self):
+        from bookledger.services.currency import SUPPORTED_CURRENCIES
+
+        if dpg.does_item_exist("currency-dialog"):
+            dpg.delete_item("currency-dialog")
+        with dpg.window(
+            tag="currency-dialog",
+            label="Convert Currency",
+            modal=True,
+            width=440,
+            height=210,
+            no_close=True,
+        ):
+            dpg.add_text("Convert all retained monetary records.")
+            dpg.add_combo(
+                list(SUPPORTED_CURRENCIES),
+                label="From",
+                tag="conversion-from",
+                default_value=self.session.currency,
+                width=280,
+            )
+            dpg.add_combo(
+                list(SUPPORTED_CURRENCIES),
+                label="To",
+                tag="conversion-to",
+                default_value=self.session.currency,
+                width=280,
+            )
+
+            def preview():
+                source = dpg.get_value("conversion-from")
+                destination = dpg.get_value("conversion-to")
+                if source == destination:
+                    return
+                dpg.delete_item("currency-dialog")
+                if source != self.session.currency:
+                    self.notice(
+                        "Source Currency Differs",
+                        f"Stored amounts will be treated as {source}, although the library is labeled {self.session.currency}. Continue?",
+                        lambda: self.currency_preview(source, destination),
+                    )
+                else:
+                    self.currency_preview(source, destination)
+
+            with dpg.group(horizontal=True):
+                dpg.add_button(label="Preview and Convert", callback=preview)
+                dpg.add_button(
+                    label="Cancel", callback=lambda: dpg.delete_item("currency-dialog")
+                )
+
+    def api_help(self, pid):
+        content = {
+            "google_books": (
+                "Google Books",
+                "An API key is optional for the current public metadata integration.",
+                "https://developers.google.com/books/docs/v1/using",
+            ),
+            "bigbook": (
+                "Bigbook",
+                "An API key is required and stored locally in config.json.",
+                "https://bigbookapi.com/docs/",
+            ),
+            "hardcover": (
+                "Hardcover",
+                "A personal API token is required. Keep it private.",
+                "https://docs.hardcover.app/api/getting-started/",
+            ),
+        }
+        name, message, url = content[pid]
+        self.notice(
+            name + " API Help",
+            message + "\n\n" + url,
+            lambda: webbrowser.open(url, new=2),
+        )

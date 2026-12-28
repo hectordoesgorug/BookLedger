@@ -19,6 +19,8 @@ from bookledger.ui.desktop_presentation import (
 from bookledger.ui import dpg_catalog as cr
 from bookledger.ui.dpg_window import client_size
 from bookledger.ui.desktop_workflows import DesktopWorkflows
+from bookledger.ui.desktop_mobile import DesktopMobile
+from bookledger.ui.desktop_settings import DesktopSettings
 
 PAGES = (
     "Dashboard",
@@ -65,7 +67,7 @@ HEADINGS = (
 )
 
 
-class DesktopApp(DesktopWorkflows, cr.Catalog):
+class DesktopApp(DesktopSettings, DesktopMobile, DesktopWorkflows, cr.Catalog):
     def __init__(self, session):
         self.ready = False
         self.page = "Catalog"
@@ -86,6 +88,8 @@ class DesktopApp(DesktopWorkflows, cr.Catalog):
         )
         self.ready = True
         self.collapsed = False
+        cr.TEAL = cr.rgb(ACCENTS[self.session._accent_name][0])
+        self._theme()
         with dpg.font_registry():
             self.metric_font = dpg.add_font("C:/Windows/Fonts/segoeuib.ttf", 29)
             self.section_font = dpg.add_font("C:/Windows/Fonts/segoeuib.ttf", 20)
@@ -104,6 +108,9 @@ class DesktopApp(DesktopWorkflows, cr.Catalog):
                     mask = mask.convert("RGBA")
                     icon = Image.new("RGBA", mask.size, "white")
                     icon.putalpha(mask.getchannel("A"))
+                    pad = Image.new("RGBA", (40, 28), (0, 0, 0, 0))
+                    pad.alpha_composite(icon, ((40 - icon.width) // 2, 0))
+                    icon = pad
                     self.icons[name] = dpg.add_static_texture(
                         icon.width,
                         icon.height,
@@ -133,6 +140,16 @@ class DesktopApp(DesktopWorkflows, cr.Catalog):
             color=(225, 240, 250, 255),
         )
         dpg.add_image_button(
+            self.blank,
+            parent="sidebar",
+            tag="shop-logo",
+            width=1,
+            height=1,
+            callback=self.open_shop_link,
+            show=False,
+        )
+        self.shop_texture = None
+        dpg.add_image_button(
             self.banner,
             parent="sidebar",
             tag="brand",
@@ -157,26 +174,76 @@ class DesktopApp(DesktopWorkflows, cr.Catalog):
                     self.icons[p],
                     parent="sidebar",
                     tag="nav-icon-" + p,
-                    width=28,
-                    height=28,
-                    pos=(18, 85 + i * 50 + 7),
+                    width=40,
+                    height=33,
+                    pos=(12, 85 + i * 50),
                     callback=lambda s, a, u: self.show(u),
                     user_data=p,
                 )
         with dpg.theme() as self.nav_normal:
             with dpg.theme_component(dpg.mvAll):
                 dpg.add_theme_color(dpg.mvThemeCol_Button, cr.SIDEBAR)
-                dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered, cr.TEAL)
+                dpg.add_theme_color(
+                    dpg.mvThemeCol_ButtonHovered, cr.TEAL, tag="nav-hover-color"
+                )
                 dpg.add_theme_color(dpg.mvThemeCol_Text, (255, 255, 255, 255))
                 dpg.add_theme_style(dpg.mvStyleVar_FrameBorderSize, 0)
+                dpg.add_theme_style(dpg.mvStyleVar_FrameRounding, 0)
                 dpg.add_theme_style(dpg.mvStyleVar_ButtonTextAlign, 0, 0.5)
         with dpg.theme() as self.nav_active:
             with dpg.theme_component(dpg.mvAll):
-                dpg.add_theme_color(dpg.mvThemeCol_Button, cr.TEAL)
-                dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered, cr.TEAL)
+                dpg.add_theme_color(
+                    dpg.mvThemeCol_Button, cr.TEAL, tag="nav-active-color"
+                )
+                dpg.add_theme_color(
+                    dpg.mvThemeCol_ButtonHovered, cr.TEAL, tag="nav-active-hover-color"
+                )
                 dpg.add_theme_color(dpg.mvThemeCol_Text, (255, 255, 255, 255))
                 dpg.add_theme_style(dpg.mvStyleVar_FrameBorderSize, 0)
+                dpg.add_theme_style(dpg.mvStyleVar_FrameRounding, 0)
                 dpg.add_theme_style(dpg.mvStyleVar_ButtonTextAlign, 0, 0.5)
+        with dpg.theme() as self.primary_theme:
+            with dpg.theme_component(dpg.mvButton):
+                dpg.add_theme_color(dpg.mvThemeCol_Button, cr.TEAL, tag="primary-bg")
+                dpg.add_theme_color(
+                    dpg.mvThemeCol_ButtonHovered, cr.TEAL, tag="primary-hover"
+                )
+                dpg.add_theme_color(dpg.mvThemeCol_Text, (255, 255, 255, 255))
+                dpg.add_theme_style(dpg.mvStyleVar_FrameBorderSize, 0)
+        with dpg.theme() as self.metric_theme:
+            with dpg.theme_component(dpg.mvChildWindow):
+                dpg.add_theme_color(dpg.mvThemeCol_ChildBg, cr.SURFACE, tag="metric-bg")
+                dpg.add_theme_color(
+                    dpg.mvThemeCol_Border, cr.BORDER, tag="metric-border"
+                )
+                dpg.add_theme_style(dpg.mvStyleVar_ChildRounding, 7)
+                dpg.add_theme_style(dpg.mvStyleVar_WindowPadding, 10, 6)
+                dpg.add_theme_style(dpg.mvStyleVar_ChildBorderSize, 1)
+        dpg.add_child_window(
+            parent="main",
+            tag="filter-panel",
+            width=1000,
+            height=66,
+            pos=(228, 117),
+            border=True,
+            no_scrollbar=True,
+        )
+        dpg.bind_item_theme("filter-panel", self.metric_theme)
+        for tag in (
+            "genre",
+            "genre-label",
+            "condition",
+            "condition-label",
+            "location",
+            "location-label",
+            "status",
+            "status-label",
+            "clear",
+            "sort",
+            "sort-label",
+            "direction",
+        ):
+            dpg.move_item(tag, parent="filter-panel")
         dpg.add_button(
             label="<<",
             tag="collapse",
@@ -192,6 +259,7 @@ class DesktopApp(DesktopWorkflows, cr.Catalog):
             width=125,
             callback=lambda: self.workflow("add"),
         )
+        dpg.bind_item_theme("add", self.primary_theme)
         dpg.add_button(
             label="Edit Selected",
             tag="edit",
@@ -259,7 +327,39 @@ class DesktopApp(DesktopWorkflows, cr.Catalog):
                 key=dpg.mvKey_F, callback=lambda: self.shortcut("f")
             )
         self.layout_size = None
+        self.refresh_shop_logo()
         self.show("Dashboard")
+
+    def refresh_shop_logo(self):
+        from bookledger.resources import resolve_managed_logo
+
+        previous = self.shop_texture
+        dpg.configure_item("shop-logo", texture_tag=self.blank, show=False)
+        self.shop_texture = None
+        if previous and dpg.does_item_exist(previous):
+            dpg.delete_item(previous)
+        path = resolve_managed_logo(
+            self.session.paths.data,
+            self.session.config_store.get(("preferences", "shop_logo_path"), ""),
+        )
+        if path:
+            with Image.open(path) as source:
+                image = source.convert("RGBA")
+                image.thumbnail((180, 85))
+            self.shop_texture = dpg.add_static_texture(
+                image.width,
+                image.height,
+                array("f", (v / 255 for v in image.tobytes())),
+                parent="textures",
+            )
+            dpg.configure_item(
+                "shop-logo",
+                texture_tag=self.shop_texture,
+                width=image.width,
+                height=image.height,
+                show=not self.collapsed,
+            )
+        self.layout_size = None
 
     def list_copies(
         self, search="", genre="All", condition="All", location="All", status="All"
@@ -286,10 +386,15 @@ class DesktopApp(DesktopWorkflows, cr.Catalog):
         dpg.configure_item("sidebar", width=sw, height=h)
         dpg.configure_item("pairing-footer", pos=(10, h - 25), show=not self.collapsed)
         dpg.configure_item("brand", show=not self.collapsed)
+        dpg.configure_item(
+            "shop-logo",
+            show=not self.collapsed and self.shop_texture is not None,
+            pos=(12, max(545, h - 126)),
+        )
         for i, p in enumerate(PAGES):
             yy = 85 + i * 50
             if p in self.icons:
-                dpg.configure_item("nav-icon-" + p, pos=(18, yy + 7), show=True)
+                dpg.configure_item("nav-icon-" + p, pos=(12, yy), show=True)
                 dpg.bind_item_theme(
                     "nav-icon-" + p,
                     self.nav_active if p == self.page else self.nav_normal,
@@ -297,8 +402,8 @@ class DesktopApp(DesktopWorkflows, cr.Catalog):
             dpg.configure_item(
                 "nav-" + p,
                 label=p if not self.collapsed else p[:1],
-                width=44 if self.collapsed else sw - 60,
-                pos=(12 if self.collapsed else 50, yy),
+                width=44 if self.collapsed else sw - 72,
+                pos=(12 if self.collapsed else 62, yy),
                 show=not self.collapsed or p not in self.icons,
             )
             dpg.bind_item_theme(
@@ -307,23 +412,24 @@ class DesktopApp(DesktopWorkflows, cr.Catalog):
         dpg.configure_item(
             "collapse", pos=(x, 23), label=">>" if self.collapsed else "<<"
         )
-        dpg.configure_item("heading", pos=(x + 54, 20))
+        dpg.configure_item("heading", pos=(x + 47, 14))
         dpg.configure_item("search", pos=(w - 270, 23), width=248)
-        for tag, off in (("add", 145), ("refresh", 255), ("edit", 386)):
+        for tag, off in (("add", 145), ("refresh", 255), ("edit", 280)):
             dpg.configure_item(tag, pos=(w - off, 76))
-        avail = max(260, bw - (220 if self.page == "Catalog" else 74))
-        off = x
+        dpg.configure_item("filter-panel", pos=(x, 117), width=bw, height=66)
+        avail = max(260, bw - (230 if self.page == "Catalog" else 85))
+        off = 10
         for k, f in zip(
             ("genre", "condition", "location", "status"), (0.28, 0.23, 0.24, 0.25)
         ):
             width = int(avail * f)
-            dpg.configure_item(k + "-label", pos=(off, 125))
-            dpg.configure_item(k, pos=(off, 145), width=max(55, width - 6))
+            dpg.configure_item(k + "-label", pos=(off, 8))
+            dpg.configure_item(k, pos=(off, 28), width=max(55, width - 6))
             off += width
-        dpg.configure_item("clear", pos=(off, 145), width=50)
-        dpg.configure_item("sort-label", pos=(off + 57, 125))
-        dpg.configure_item("sort", pos=(off + 57, 145), width=max(60, w - off - 125))
-        dpg.configure_item("direction", pos=(w - 62, 145), width=42)
+        dpg.configure_item("clear", pos=(off, 28), width=50)
+        dpg.configure_item("sort-label", pos=(off + 57, 8))
+        dpg.configure_item("sort", pos=(off + 57, 28), width=max(60, bw - off - 125))
+        dpg.configure_item("direction", pos=(bw - 52, 28), width=42)
         dpg.configure_item("count", pos=(x, h - 27))
         dpg.configure_item("version-label", pos=(w - 165, h - 27))
         dpg.configure_item(
@@ -333,14 +439,25 @@ class DesktopApp(DesktopWorkflows, cr.Catalog):
             height=max(100, h - (218 if self.page == "Inventory" else 108)),
         )
         dpg.configure_item("dash-top", pos=(x, 75), width=bw, height=190)
-        dpg.configure_item("dash-bottom", pos=(x, h - 123), width=bw, height=98)
+        dpg.configure_item("dash-bottom", pos=(x, h - 143), width=bw, height=118)
         dpg.configure_item(
             "grid",
             pos=(x, 265 if self.page == "Dashboard" else 185),
             width=bw,
-            height=max(100, h - (395 if self.page == "Dashboard" else 218)),
+            height=max(100, h - (415 if self.page == "Dashboard" else 218)),
         )
         self.layout_dirty = True
+        if dpg.does_item_exist("poster-canvas"):
+            middle = max(310, bw - 380)
+            height = max(360, h - 300)
+            new = (middle - 18, height - 16)
+            if new != self.poster_canvas_size:
+                self.poster_canvas_size = new
+                for tag in ("poster-left", "poster-middle", "poster-right"):
+                    dpg.configure_item(tag, height=height)
+                dpg.configure_item("poster-middle", width=middle)
+                dpg.configure_item("poster-canvas", width=new[0], height=new[1])
+                self.poster_draw()
 
     def show(self, page):
         self.close_context()
@@ -352,6 +469,7 @@ class DesktopApp(DesktopWorkflows, cr.Catalog):
         self.visual_key = None
         self.layout_dirty = True
         self.layout_size = None
+        self.clear_mobile_texture()
         dpg.delete_item("body", children_only=True)
         old = getattr(self, "poster_scene_texture", None)
         if old is not None and dpg.does_item_exist(old):
@@ -361,13 +479,20 @@ class DesktopApp(DesktopWorkflows, cr.Catalog):
         dpg.set_value("heading", page)
         dpg.set_value("version-label", "Version " + __version__)
         if dpg.does_item_exist("catalog-subtitle"):
-            dpg.configure_item("catalog-subtitle", show=page == "Catalog")
+            dpg.configure_item(
+                "catalog-subtitle", show=page in ("Catalog", "Inventory")
+            )
+            dpg.set_value(
+                "catalog-subtitle",
+                "Physical copy inventory" if page == "Inventory" else "Your collection",
+            )
         grid = page in ("Dashboard", "Catalog")
         dpg.configure_item("grid", show=grid)
         dpg.configure_item("body", show=not grid)
         for t in ("dash-top", "dash-bottom"):
             dpg.configure_item(t, show=page == "Dashboard")
         dpg.configure_item("search", show=page not in ("Settings", "About", "Update"))
+        dpg.configure_item("filter-panel", show=page in ("Catalog", "Inventory"))
         for t in (
             "genre",
             "genre-label",
@@ -390,6 +515,8 @@ class DesktopApp(DesktopWorkflows, cr.Catalog):
                 visible = page == "Catalog"
             if t == "edit":
                 visible = page == "Inventory"
+            if t == "refresh":
+                visible = False
             dpg.configure_item(t, show=visible)
         self._shell_layout()
         if page == "Dashboard":
@@ -471,6 +598,7 @@ class DesktopApp(DesktopWorkflows, cr.Catalog):
     def frame(self):
         if self.ready:
             self.poll_workflows()
+            self.poll_mobile()
         if not self.ready or self.page in ("Catalog", "Dashboard"):
             super().frame()
         else:
@@ -493,13 +621,16 @@ class DesktopApp(DesktopWorkflows, cr.Catalog):
 
     def metric_row(self, parent, items):
         with dpg.table(
-            parent=parent, header_row=False, policy=dpg.mvTable_SizingStretchProp
+            parent=parent, header_row=False, policy=dpg.mvTable_SizingStretchSame
         ):
             for _ in items:
                 dpg.add_table_column()
             with dpg.table_row():
                 for label, value in items:
-                    with dpg.group():
+                    with dpg.child_window(
+                        width=-1, height=74, border=True, no_scrollbar=True
+                    ) as panel:
+                        dpg.bind_item_theme(panel, self.metric_theme)
                         dpg.add_text(label)
                         m = dpg.add_text(
                             str(value),
@@ -531,14 +662,23 @@ class DesktopApp(DesktopWorkflows, cr.Catalog):
             ],
         )
         self.heading("Quick actions", "dash-top")
-        with dpg.group(parent="dash-top", horizontal=True):
-            for name, callback in (
-                ("+ Add a Book", lambda: self.workflow("add")),
-                ("Open Catalog", lambda: self.show("Catalog")),
-                ("Open Poster Folder", self.session._open_poster_folder),
-                ("Back Up Now", lambda: self.workflow("backup")),
-            ):
-                dpg.add_button(label=name, width=150, callback=callback)
+        with dpg.table(
+            parent="dash-top", header_row=False, policy=dpg.mvTable_SizingStretchSame
+        ):
+            for _ in range(4):
+                dpg.add_table_column()
+            with dpg.table_row():
+                for name, callback in (
+                    ("+ Add a Book", lambda: self.workflow("add")),
+                    ("Open Catalog", lambda: self.show("Catalog")),
+                    ("Open Poster Folder", self.session._open_poster_folder),
+                    ("Back Up Now", lambda: self.workflow("backup")),
+                ):
+                    button = dpg.add_button(
+                        label=name, width=-1, height=32, callback=callback
+                    )
+                    if name.startswith("+"):
+                        dpg.bind_item_theme(button, self.primary_theme)
         self.heading("Recently Added Books", "dash-top")
         self.heading("Acquisition summary", "dash-bottom")
         self.metric_row(
@@ -594,6 +734,7 @@ class DesktopApp(DesktopWorkflows, cr.Catalog):
                 with dpg.table_row():
                     rid = dpg.add_selectable(
                         label=row["copy_code"],
+                        tag="inventory-row-" + str(row["copy_id"]),
                         span_columns=True,
                         default_value=self.selected == row["copy_id"],
                         callback=lambda s, a, u: self.select_row(u),
@@ -636,39 +777,53 @@ class DesktopApp(DesktopWorkflows, cr.Catalog):
         self._query()
 
     def select_row(self, cid):
+        previous = "inventory-row-" + str(self.selected)
+        if dpg.does_item_exist(previous):
+            dpg.set_value(previous, False)
         self.selected = cid
+        dpg.set_value("inventory-row-" + str(cid), True)
         dpg.configure_item("edit", enabled=True)
 
     def acquisitions(self):
-        self.heading("Catalog intake", "body")
-        dpg.add_text(
-            "Add one physical copy at a time, with a dedicated photo and its own valuation.",
-            parent="body",
-            wrap=800,
-        )
-        dpg.add_button(
-            label="+ Add a book", parent="body", callback=lambda: self.workflow("add")
-        )
-        dpg.add_text(
-            "Tip: use Ctrl+N from anywhere in BookLedger to start intake.",
-            parent="body",
-        )
-        dpg.add_separator(parent="body")
-        self.heading("Intake rules", "body")
-        for line in (
-            "ISBN is optional; ISBN-10/13 check digits are validated with manual override.",
-            "The seven required inputs must be valid before a copy can be saved.",
-            "Metadata categories outside your approved genre list must be recategorized.",
-            "Photos are compressed and stored in the portable BookLedger data folder.",
-        ):
-            dpg.add_text(line, parent="body", bullet=True, wrap=800)
-        dpg.add_separator(parent="body")
-        self.heading("Add Books Using Mobile App", "body")
-        dpg.add_text(
-            "Scan ISBN barcodes and capture book photos using the BookLedger Android companion.",
-            parent="body",
-            wrap=800,
-        )
+        with dpg.child_window(
+            parent="body", width=-1, height=160, border=True, no_scrollbar=True
+        ) as panel:
+            dpg.bind_item_theme(panel, self.metric_theme)
+            self.heading("Catalog intake", panel)
+            dpg.add_text(
+                "Add one physical copy at a time, with a dedicated photo and its own valuation.",
+                wrap=850,
+            )
+            dpg.add_button(
+                label="+ Add a book", height=32, callback=lambda: self.workflow("add")
+            )
+            dpg.add_text("Tip: use Ctrl+N from anywhere in BookLedger to start intake.")
+        dpg.add_spacer(parent="body", height=8)
+        with dpg.child_window(
+            parent="body", width=-1, height=180, border=True, no_scrollbar=True
+        ) as panel:
+            dpg.bind_item_theme(panel, self.metric_theme)
+            self.heading("Intake rules", panel)
+            for line in (
+                "ISBN is optional; ISBN-10/13 check digits are validated with manual override.",
+                "The seven required inputs must be valid before a copy can be saved.",
+                "Metadata categories outside your approved genre list must be recategorized.",
+                "Photos are compressed and stored in the portable BookLedger data folder.",
+            ):
+                dpg.add_text(line, bullet=True, wrap=850)
+        dpg.add_spacer(parent="body", height=8)
+        with dpg.child_window(
+            parent="body", width=-1, height=134, border=True, no_scrollbar=True
+        ) as panel:
+            dpg.bind_item_theme(panel, self.metric_theme)
+            self.heading("Add Books Using Mobile App", panel)
+            dpg.add_text(
+                "Scan ISBN barcodes and capture book photos using the BookLedger Android companion. Transfer individual books or batches directly to your desktop library.",
+                wrap=900,
+            )
+            dpg.add_button(
+                label="Mobile App Setup", height=32, callback=self.open_mobile_settings
+            )
 
     def sales(self):
         rows = self.session.catalog.list_sales()
@@ -745,59 +900,90 @@ class DesktopApp(DesktopWorkflows, cr.Catalog):
 
     def reports(self):
         counts = self.session.catalog.counts()
-        self.heading("Inventory Summary", "body")
-        self.metric_row(
-            "body",
-            [
-                (k, counts.get(k, 0))
-                for k in ("Total copies", "Distinct Titles", *COPY_STATUSES)
-            ],
-        )
-        self.heading("Inventory Valuation", "body")
-        vals = self.session.reports.inventory_valuation()
-        self.metric_row(
-            "body",
-            [
-                (n, self.session.money(vals[k]))
-                for n, k in (
-                    ("Total Library Value", "total_library_value"),
-                    ("Expected Revenue", "expected_revenue"),
-                    ("Sales Revenue", "sales_revenue"),
-                )
-            ],
-        )
-        with dpg.group(horizontal=True, parent="body"):
-            with dpg.child_window(width=175, height=350):
-                for n in (
-                    "Monthly Revenue",
-                    "Genre",
-                    "Format",
-                    "Condition",
-                    "Location",
-                ):
-                    dpg.add_button(
-                        label=n,
-                        width=-1,
-                        callback=lambda s, a, u: self.report_select(u),
-                        user_data=n,
+        with self.panel(114, parent="body") as panel:
+            self.heading("Inventory Summary", panel)
+            self.metric_row(
+                panel,
+                [
+                    (k, counts.get(k, 0))
+                    for k in (
+                        "Total copies",
+                        "Distinct Titles",
+                        "Available",
+                        "Not for Sale",
+                        "Listed",
+                        "Sold",
                     )
-            dpg.add_child_window(tag="chart", height=350, width=-1)
+                ],
+            )
+        dpg.add_spacer(parent="body", height=7)
+        vals = self.session.reports.inventory_valuation()
+        with self.panel(114, parent="body") as panel:
+            self.heading("Inventory Valuation", panel)
+            self.metric_row(
+                panel,
+                [
+                    (n, self.session.money(vals[k]))
+                    for n, k in (
+                        ("Total Library Value", "total_library_value"),
+                        ("Expected Revenue", "expected_revenue"),
+                        ("Sales Revenue", "sales_revenue"),
+                    )
+                ],
+            )
+        dpg.add_spacer(parent="body", height=7)
+        height = max(300, client_size(self.hwnd)[1] - 370)
+        with self.panel(height, parent="body") as panel:
+            with dpg.group(horizontal=True):
+                with dpg.child_window(width=142, height=-1, border=False):
+                    for name in (
+                        "Monthly Revenue",
+                        "Genre",
+                        "Format",
+                        "Condition",
+                        "Location",
+                    ):
+                        dpg.add_button(
+                            label=name,
+                            width=-1,
+                            height=31,
+                            tag="report-" + name,
+                            callback=lambda s, a, u: self.report_select(u),
+                            user_data=name,
+                        )
+                dpg.add_child_window(tag="chart", height=-1, width=-1, border=False)
         self.report_select(self.report_view)
         dpg.set_value("count", "Ready")
 
     def report_select(self, name):
+        from calendar import monthrange
+
         self.report_view = name
         dpg.delete_item("chart", children_only=True)
+        for item in ("Monthly Revenue", "Genre", "Format", "Condition", "Location"):
+            dpg.bind_item_theme(
+                "report-" + item, self.primary_theme if item == name else 0
+            )
+        self.heading(name, "chart")
         if name == "Monthly Revenue":
-            with dpg.group(parent="chart", horizontal=True):
-                dpg.add_button(label="Previous", callback=lambda: self.report_shift(-1))
-                dpg.add_text(self.report_month.strftime("%B %Y"))
-                dpg.add_button(label="Next", callback=lambda: self.report_shift(1))
+            with dpg.table(
+                parent="chart", header_row=False, policy=dpg.mvTable_SizingStretchProp
+            ):
+                dpg.add_table_column(init_width_or_weight=1)
+                dpg.add_table_column(init_width_or_weight=5)
+                dpg.add_table_column(init_width_or_weight=1)
+                with dpg.table_row():
+                    dpg.add_button(
+                        label="Previous", callback=lambda: self.report_shift(-1)
+                    )
+                    dpg.add_text(self.report_month.strftime("%B %Y"))
+                    dpg.add_button(label="Next", callback=lambda: self.report_shift(1))
+            days = monthrange(self.report_month.year, self.report_month.month)[1]
             items = self.session.reports.monthly_revenue(
                 self.report_month.year, self.report_month.month
             )
-            xs = list(items)
-            ys = [v / 100 for v in items.values()]
+            xs = list(range(1, days + 1))
+            ys = [items.get(day, 0) / 100 for day in xs]
             labels = [str(x) for x in xs]
         else:
             k = name.lower()
@@ -808,13 +994,16 @@ class DesktopApp(DesktopWorkflows, cr.Catalog):
         if not xs:
             dpg.add_text("No data for this selection", parent="chart")
             return
-        with dpg.plot(parent="chart", height=285, width=-1):
+        height = max(220, client_size(self.hwnd)[1] - 470)
+        with dpg.plot(parent="chart", height=height, width=-1, anti_aliased=True):
             x = dpg.add_plot_axis(
                 dpg.mvXAxis, label="Day" if name == "Monthly Revenue" else "Copies"
             )
             y = dpg.add_plot_axis(
                 dpg.mvYAxis,
-                label=self.session.currency if name == "Monthly Revenue" else name,
+                label=f"Revenue ({self.session.currency})"
+                if name == "Monthly Revenue"
+                else name,
                 invert=name != "Monthly Revenue",
             )
             if name != "Monthly Revenue":
@@ -824,11 +1013,26 @@ class DesktopApp(DesktopWorkflows, cr.Catalog):
                         (str(label), float(value)) for label, value in zip(labels, xs)
                     ),
                 )
-                dpg.add_bar_series(ys, xs, parent=y, horizontal=True)
+                series = dpg.add_bar_series(ys, xs, parent=y, horizontal=True)
+                dpg.set_axis_limits(x, 0, max(1, max(ys)) * 1.1)
+                dpg.set_axis_limits(y, 0.5, len(xs) + 0.5)
             else:
-                dpg.add_bar_series(xs, ys, parent=y)
-            dpg.fit_axis_data(x)
-            dpg.fit_axis_data(y)
+                series = dpg.add_bar_series(xs, ys, parent=y, weight=0.62)
+                ticks = sorted({1, 5, 10, 15, 20, 25, days})
+                dpg.set_axis_ticks(
+                    x, tuple((str(day), float(day)) for day in ticks if day <= days)
+                )
+                dpg.set_axis_limits(x, 0.5, days + 0.5)
+                dpg.set_axis_limits(y, 0, max(1, max(ys)) * 1.12)
+            if not hasattr(self, "report_series_theme"):
+                with dpg.theme() as self.report_series_theme:
+                    with dpg.theme_component(dpg.mvBarSeries):
+                        dpg.add_theme_color(
+                            dpg.mvPlotCol_Fill,
+                            (160, 202, 249, 255),
+                            category=dpg.mvThemeCat_Plots,
+                        )
+            dpg.bind_item_theme(series, self.report_series_theme)
 
     def report_shift(self, n):
         target = presentation._month_shift(self.report_month, n)
@@ -839,220 +1043,40 @@ class DesktopApp(DesktopWorkflows, cr.Catalog):
             self.report_month = target
             self.report_select(self.report_view)
 
-    def settings(self):
-        self.settings_order = list(self.session.provider_settings.order)
-        self.settings_enabled = dict(self.session.provider_settings.enabled)
-        with dpg.tab_bar(parent="body", tag="settings-tabs"):
-            for i, tab in enumerate(TABS):
-                with dpg.tab(label=tab, tag="setting-tab-" + str(i)):
-                    self.heading(tab, "setting-tab-" + str(i))
-                    if i == 0:
-                        dpg.add_text("Connection status: Not paired", color=cr.MUTED)
-                        with dpg.table(
-                            header_row=False, policy=dpg.mvTable_SizingStretchProp
-                        ):
-                            dpg.add_table_column()
-                            dpg.add_table_column()
-                            with dpg.table_row():
-                                with dpg.group():
-                                    dpg.add_text(
-                                        "Desktop network addresses", color=cr.TEAL
-                                    )
-                                    dpg.add_text(
-                                        "Mobile pairing and inbound capture are not yet migrated."
-                                    )
-                                    dpg.add_text("DNS-SD discovery: inactive")
-                                    dpg.add_text("Mobile activity", color=cr.TEAL)
-                                    records = (
-                                        self.session.mobile_activity_store.latest()
-                                    )
-                                    for entry in records:
-                                        dpg.add_text(
-                                            str(entry.get("created_at", ""))
-                                            + " "
-                                            + str(entry.get("event", "")),
-                                            wrap=400,
-                                        )
-                                    if not records:
-                                        dpg.add_text("No mobile activity yet.")
-                                with dpg.group():
-                                    dpg.add_text(
-                                        "Pair Android companion", color=cr.TEAL
-                                    )
-                                    dpg.add_text("Waiting for service.")
-                                    dpg.add_button(
-                                        label="Export APK",
-                                        callback=lambda: self.settings_action(
-                                            0, "export_apk"
-                                        ),
-                                    )
-                                    dpg.add_button(
-                                        label="Copy pairing code", enabled=False
-                                    )
-                                    dpg.add_button(
-                                        label="New pairing code", enabled=False
-                                    )
-                                    dpg.add_button(label="Unpair device", enabled=False)
-                        dpg.add_separator()
-                        dpg.add_text("Connect your phone", color=cr.TEAL)
-                        for text in (
-                            "1. Export APK and install on Android.",
-                            "2. Connect both devices to the same trusted local network.",
-                            "3. Scan the desktop pairing QR code or enter the temporary code manually.",
-                            "4. Confirm the connection and send a capture.",
-                        ):
-                            dpg.add_text(text, wrap=850)
-                        dpg.add_text(
-                            "Local HTTP requests are authenticated but unencrypted. Use a trusted network.",
-                            wrap=850,
-                        )
-                    elif i == 1:
-                        dpg.add_text(
-                            "Enabled sources are searched from top to bottom. Use arrows to change priority.",
-                            wrap=850,
-                        )
-                        dpg.add_group(tag="provider-list")
-                        self.provider_rows()
-                        with dpg.group(horizontal=True):
-                            dpg.add_button(
-                                label="Save Metadata Sources",
-                                callback=self.provider_save,
-                            )
-                            dpg.add_button(
-                                label="Restore Defaults",
-                                callback=self.provider_defaults,
-                            )
-                            dpg.add_button(
-                                label="ISBN Lookup Test",
-                                callback=lambda: self.settings_action(
-                                    1, "open_isbn_lookup_test"
-                                ),
-                            )
-                        dpg.add_text("", tag="provider-result", wrap=800)
-                    elif i == 2:
-                        credentials = self.session._load_api_credentials()
-                        for pid, name, description in (
-                            ("google_books", "Google Books", "Optional API key"),
-                            ("bigbook", "Bigbook", "API key required"),
-                            ("hardcover", "Hardcover", "Personal API token required"),
-                        ):
-                            dpg.add_text(name + " - " + description, color=cr.TEAL)
-                            with dpg.group(horizontal=True):
-                                dpg.add_input_text(
-                                    tag="api-" + pid,
-                                    password=True,
-                                    width=380,
-                                    default_value=credentials.get(pid, ""),
-                                )
-                                dpg.add_button(
-                                    label="Show / Hide",
-                                    callback=lambda s, a, u: dpg.configure_item(
-                                        "api-" + u,
-                                        password=not dpg.get_item_configuration(
-                                            "api-" + u
-                                        )["password"],
-                                    ),
-                                    user_data=pid,
-                                )
-                                for action in ("Save", "Remove", "Test Lookup"):
-                                    dpg.add_button(
-                                        label=action,
-                                        callback=lambda s, a, u: self.api_action(*u),
-                                        user_data=(pid, action),
-                                    )
-                            dpg.add_text(
-                                "Saved credentials are masked."
-                                if credentials.get(pid)
-                                else "No saved credential."
-                            )
-                    elif i == 3:
-                        with dpg.table(
-                            header_row=False, policy=dpg.mvTable_SizingStretchProp
-                        ):
-                            for _ in range(3):
-                                dpg.add_table_column()
-                            with dpg.table_row():
-                                for header, items in (
-                                    (
-                                        "Backup and verification",
-                                        (
-                                            ("Back Up Now", "create_backup"),
-                                            ("Restore Backup", "restore_backup"),
-                                            ("Export to CSV", "export_inventory_csv"),
-                                            ("Verify Database", "verify_database"),
-                                        ),
-                                    ),
-                                    (
-                                        "Copy and storage recovery",
-                                        (
-                                            ("Undo Delete", "restore_latest"),
-                                            (
-                                                "Retry Recovery",
-                                                "retry_storage_recovery",
-                                            ),
-                                            ("Clear Trash", "clear_trash"),
-                                            ("Purge Data", "purge_data"),
-                                        ),
-                                    ),
-                                    (
-                                        "Diagnostic log",
-                                        (
-                                            ("View Log", "view_log"),
-                                            ("Clear Log", "clear_log"),
-                                        ),
-                                    ),
-                                ):
-                                    with dpg.group():
-                                        dpg.add_text(header, color=cr.TEAL)
-                                        for label, method in items:
-                                            dpg.add_button(
-                                                label=label,
-                                                width=-1,
-                                                callback=lambda s, a, u: (
-                                                    self.settings_action(3, u)
-                                                ),
-                                                user_data=method,
-                                            )
-                                        if header == "Diagnostic log":
-                                            dpg.add_checkbox(
-                                                label="Enable Logging",
-                                                default_value=self.session._logging_enabled,
-                                                callback=self.logging_changed,
-                                            )
-                        dpg.add_text(
-                            "Data operations are subject to existing service validation and confirmation.",
-                            wrap=800,
-                        )
-                    elif i == 4:
-                        dpg.add_group(tag="poster-preview")
-                        self.poster_settings()
-                    else:
-                        self.preferences()
-                    dpg.add_separator()
-        dpg.set_value("count", "Ready")
-
     def provider_rows(self):
         from bookledger.provider_registry import PROVIDERS_BY_ID
 
         dpg.delete_item("provider-list", children_only=True)
-        for pid in self.settings_order:
-            with dpg.group(parent="provider-list", horizontal=True):
-                dpg.add_checkbox(
-                    default_value=self.settings_enabled.get(pid, False),
-                    callback=lambda s, a, u: self.settings_enabled.__setitem__(u, a),
-                    user_data=pid,
-                )
-                dpg.add_text(PROVIDERS_BY_ID[pid].name)
-                dpg.add_button(
-                    label="Up",
-                    callback=lambda s, a, u: self.provider_move(u, -1),
-                    user_data=pid,
-                )
-                dpg.add_button(
-                    label="Down",
-                    callback=lambda s, a, u: self.provider_move(u, 1),
-                    user_data=pid,
-                )
+        with dpg.table(
+            parent="provider-list",
+            header_row=False,
+            policy=dpg.mvTable_SizingStretchProp,
+        ):
+            for width in (1.3, 1.1, 0.4, 0.4):
+                dpg.add_table_column(init_width_or_weight=width)
+            for pid in self.settings_order:
+                with dpg.table_row():
+                    dpg.add_checkbox(
+                        label=PROVIDERS_BY_ID[pid].name,
+                        default_value=self.settings_enabled.get(pid, False),
+                        callback=lambda s, a, u: self.settings_enabled.__setitem__(
+                            u, a
+                        ),
+                        user_data=pid,
+                    )
+                    dpg.add_text("Implemented")
+                    dpg.add_button(
+                        label="↑",
+                        callback=lambda s, a, u: self.provider_move(u, -1),
+                        user_data=pid,
+                        width=29,
+                    )
+                    dpg.add_button(
+                        label="↓",
+                        callback=lambda s, a, u: self.provider_move(u, 1),
+                        user_data=pid,
+                        width=29,
+                    )
 
     def provider_move(self, pid, step):
         i = self.settings_order.index(pid)
@@ -1092,92 +1116,7 @@ class DesktopApp(DesktopWorkflows, cr.Catalog):
         except Exception as exc:
             dpg.set_value("provider-result", str(exc))
 
-    def preferences(self):
-        with dpg.table(header_row=False, policy=dpg.mvTable_SizingStretchProp):
-            dpg.add_table_column()
-            dpg.add_table_column()
-            for kinds in (("genre", "format"), ("location", "Customize")):
-                with dpg.table_row():
-                    for kind in kinds:
-                        with dpg.group():
-                            dpg.add_text(kind.title(), color=cr.TEAL)
-                            if kind != "Customize":
-                                items = getattr(
-                                    self.session.catalog,
-                                    "list_"
-                                    + (
-                                        "locations"
-                                        if kind == "location"
-                                        else kind + "s"
-                                    ),
-                                )()
-                                dpg.add_listbox(
-                                    list(items),
-                                    num_items=6,
-                                    width=-1,
-                                    tag="pref-" + kind,
-                                )
-                                with dpg.group(horizontal=True):
-                                    for action in ("Add", "Rename", "Delete"):
-                                        dpg.add_button(
-                                            label=action,
-                                            callback=lambda s, a, u: (
-                                                self.preference_prompt(*u)
-                                            ),
-                                            user_data=(kind, action),
-                                        )
-                            else:
-                                dpg.add_combo(
-                                    ["Light", "Dark"],
-                                    label="Appearance",
-                                    default_value=self.appearance,
-                                    callback=self.theme_changed,
-                                )
-                                from bookledger.ui.desktop_presentation import ACCENTS
-
-                                dpg.add_combo(
-                                    list(ACCENTS),
-                                    label="Accent color",
-                                    default_value=self.session._accent_name,
-                                    callback=self.accent_changed,
-                                )
-                                with dpg.group(horizontal=True):
-                                    for name, method in (
-                                        ("Change Logo", "_change_shop_logo"),
-                                        ("Clear Logo", "_clear_shop_logo"),
-                                    ):
-                                        dpg.add_button(
-                                            label=name,
-                                            callback=lambda s, a, u: (
-                                                self.settings_action(5, u)
-                                            ),
-                                            user_data=method,
-                                        )
-                                dpg.add_input_text(
-                                    label="Logo link",
-                                    tag="logo-link",
-                                    default_value=str(
-                                        self.session.config_store.get(
-                                            ("preferences", "shop_url"), ""
-                                        )
-                                        or ""
-                                    ),
-                                )
-                                with dpg.group(horizontal=True):
-                                    dpg.add_button(
-                                        label="Add Logo Link",
-                                        callback=self.save_logo_link,
-                                    )
-                                    dpg.add_button(
-                                        label="Clear Logo Link",
-                                        callback=lambda: self.settings_action(
-                                            5, "_clear_shop_url"
-                                        ),
-                                    )
-                                dpg.add_text("Currency: " + self.session.currency)
-
-    def preference_prompt(self, kind, action):
-        current = dpg.get_value("pref-" + kind)
+    def preference_prompt(self, kind, action, current):
         if action != "Add" and not current:
             return
         if dpg.does_item_exist("pref-dialog"):
@@ -1220,13 +1159,11 @@ class DesktopApp(DesktopWorkflows, cr.Catalog):
             else:
                 getattr(catalog, "delete_" + kind)(current)
             dpg.delete_item("pref-dialog")
-            self.show("Settings")
-            dpg.set_value("settings-tabs", "setting-tab-5")
+            self.preference_rows(kind)
         except Exception as exc:
             dpg.set_value("pref-error", str(exc))
 
     def reset_colors(self):
-        from bookledger.ui.desktop_presentation import ACCENTS
 
         cr.PAGE, cr.SURFACE, cr.BORDER, cr.PREVIEW_BG, cr.TEXT, cr.MUTED = map(
             cr.rgb,
@@ -1235,10 +1172,16 @@ class DesktopApp(DesktopWorkflows, cr.Catalog):
             else ("#f3f6fa", "#ffffff", "#cedce6", "#edf3f7", "#243447", "#465d73"),
         )
         cr.TEAL = cr.rgb(ACCENTS[self.session._accent_name][0])
+        for tag in ("nav-hover-color", "nav-active-color", "nav-active-hover-color"):
+            dpg.set_value(tag, cr.TEAL)
+        dpg.set_value("primary-bg", cr.TEAL)
+        dpg.set_value("primary-hover", cr.TEAL)
+        dpg.set_value("metric-bg", cr.SURFACE)
+        dpg.set_value("metric-border", cr.BORDER)
         self._theme()
         self.show(self.page)
         if self.page == "Settings":
-            dpg.set_value("settings-tabs", "setting-tab-5")
+            self.settings_select(5)
 
     def poster_settings(self):
         from bookledger.services.posters import POSTER_FIELDS
@@ -1256,49 +1199,90 @@ class DesktopApp(DesktopWorkflows, cr.Catalog):
         self.poster_drag = None
         self.poster_scope = (0, 0, 600, 550)
         self.poster_scene_texture = None
+        vw, vh = client_size(self.hwnd)
+        workspace = vw - (86 if self.collapsed else 228) - 18
+        middle = max(310, workspace - 380)
+        height = max(360, vh - 300)
+        self.poster_canvas_size = (middle - 18, height - 16)
+        with self.panel(88, parent="poster-preview") as panel:
+            with dpg.table(header_row=False, policy=dpg.mvTable_SizingStretchSame):
+                for _ in range(4):
+                    dpg.add_table_column()
+                with dpg.table_row():
+                    for label, callback in (
+                        ("Upload Background", self.poster_upload),
+                        ("Save as New Template", self.poster_save),
+                        ("Discard Template", self.poster_discard),
+                        ("Open Poster Folder", self.session._open_poster_folder),
+                    ):
+                        dpg.add_button(
+                            label=label, width=-1, height=30, callback=callback
+                        )
+            with dpg.group(horizontal=True):
+                self.heading("Select Template", dpg.top_container_stack())
+                dpg.add_combo(
+                    [r["name"] for r in self.template_rows],
+                    tag="poster-select",
+                    width=-1,
+                    default_value=row["name"] if row else "",
+                    callback=self.poster_select,
+                )
+        dpg.add_spacer(parent="poster-preview", height=8)
         with dpg.group(parent="poster-preview", horizontal=True):
-            dpg.add_button(label="Upload Background", callback=self.poster_upload)
-            dpg.add_button(label="Save as New Template", callback=self.poster_save)
-            dpg.add_button(label="Discard Template", callback=self.poster_discard)
-            dpg.add_button(
-                label="Open Poster Folder", callback=self.session._open_poster_folder
-            )
-        dpg.add_combo(
-            [r["name"] for r in self.template_rows],
-            label="Select Template",
-            parent="poster-preview",
-            tag="poster-select",
-            default_value=row["name"] if row else "",
-            callback=self.poster_select,
-        )
-        with dpg.group(parent="poster-preview", horizontal=True):
-            with dpg.child_window(width=175, height=500):
-                dpg.add_text("Add field")
+            with dpg.child_window(
+                width=200, height=height, border=True, tag="poster-left"
+            ) as panel:
+                dpg.bind_item_theme(panel, self.metric_theme)
+                self.heading("Add field", panel)
                 for field in POSTER_FIELDS:
-                    dpg.add_button(
+                    button = dpg.add_button(
                         label=field,
                         width=-1,
                         callback=lambda s, a, u: self.poster_add(u),
                         user_data=field,
                     )
-            with dpg.child_window(width=525, height=505):
-                dpg.add_drawlist(510, 480, tag="poster-canvas")
-            with dpg.child_window(width=-1, height=500):
-                dpg.add_text("Selected element")
+                    with dpg.drag_payload(
+                        parent=button, drag_data=field, payload_type="POSTER_FIELD"
+                    ):
+                        dpg.add_text(field)
+                dpg.add_text(
+                    "Drag a field onto the canvas, or click to add it.", wrap=178
+                )
+            with dpg.child_window(
+                width=middle,
+                height=height,
+                border=True,
+                tag="poster-middle",
+                payload_type="POSTER_FIELD",
+                drop_callback=self.poster_drop,
+            ) as panel:
+                dpg.bind_item_theme(panel, self.metric_theme)
+                dpg.add_drawlist(
+                    *self.poster_canvas_size,
+                    tag="poster-canvas",
+                )
+            with dpg.child_window(
+                width=-1, height=height, border=True, tag="poster-right"
+            ) as panel:
+                dpg.bind_item_theme(panel, self.metric_theme)
+                self.heading("Selected element", panel)
+                dpg.add_text("Font size")
                 dpg.add_input_int(
-                    label="Font size",
                     default_value=28,
                     min_value=8,
                     max_value=160,
                     min_clamped=True,
                     max_clamped=True,
-                    width=80,
+                    width=-1,
                     tag="poster-font",
                     callback=self.poster_font,
                 )
-                dpg.add_button(label="Remove element", callback=self.poster_remove)
+                dpg.add_button(
+                    label="Remove element", width=-1, callback=self.poster_remove
+                )
                 dpg.add_text(
-                    "Drag to move. Drag the lower-right handle to resize.", wrap=200
+                    "Drag a field to move it. Drag its lower-right handle to resize it.",
+                    wrap=145,
                 )
         dpg.add_text(
             "Choose a background to begin." if not row else "Template loaded.",
@@ -1317,16 +1301,17 @@ class DesktopApp(DesktopWorkflows, cr.Catalog):
         ):
             dpg.delete_item(self.poster_scene_texture)
             self.poster_scene_texture = None
-        width, height = 510, 480
-        x0, y0 = 10, 10
-        w, h = 490, 460
+        width, height = self.poster_canvas_size
+        h = height - 20
+        w = min(width - 20, round(h * 0.8))
+        x0, y0 = (width - w) // 2, (height - h) // 2
         if self.poster_ref:
             try:
                 with Image.open(
                     self.session.posters.resolve_background(self.poster_ref)
                 ) as img:
                     image = img.convert("RGBA")
-                    image.thumbnail((490, 460))
+                    image.thumbnail((width - 20, height - 20))
                 w, h = image.size
                 x0 = (width - w) // 2
                 y0 = (height - h) // 2
@@ -1465,6 +1450,18 @@ class DesktopApp(DesktopWorkflows, cr.Catalog):
         ox, oy, w, h = self.poster_scope
         return (x - ox) / w, (y - oy) / h
 
+    def poster_drop(self, sender, field):
+        if not self.poster_ref:
+            return
+        before = len(self.poster_elements)
+        self.poster_add(field)
+        if len(self.poster_elements) > before:
+            x, y = self.poster_point()
+            element = self.poster_elements[-1]
+            element["x"] = min(max(0, x), 1 - element["w"])
+            element["y"] = min(max(0, y), 1 - element["h"])
+            self.poster_draw_elements()
+
     def poster_down(self, *_):
         if (
             self.page != "Settings"
@@ -1509,86 +1506,153 @@ class DesktopApp(DesktopWorkflows, cr.Catalog):
         self.poster_drag = None
 
     def about(self):
-        self.heading("BookLedger", "body")
-        dpg.add_text(
-            "Version "
-            + __version__
-            + " | Personal book collection and inventory manager",
-            parent="body",
-        )
-        dpg.add_button(
-            label="Project on GitHub",
-            parent="body",
-            callback=lambda: self.session._open_github(),
-        )
-        name, title, blocks = ABOUT_GUIDE_PAGES[self.about_index]
-        self.heading(title, "body")
-        for kind, label, value in blocks:
-            if label:
-                dpg.add_text(label, parent="body", color=cr.TEAL)
-            if isinstance(value, str):
-                dpg.add_text(value, parent="body", wrap=800)
-            else:
-                for a, b in value:
-                    dpg.add_text(a + " " + b, parent="body", wrap=800)
-        with dpg.group(parent="body", horizontal=True):
-            dpg.add_button(
-                label="Previous",
-                callback=lambda: self.about_shift(-1),
-                enabled=self.about_index > 0,
-            )
-            dpg.add_text(f"{self.about_index + 1}/{len(ABOUT_GUIDE_PAGES)}")
-            dpg.add_button(
-                label="Next",
-                callback=lambda: self.about_shift(1),
-                enabled=self.about_index < len(ABOUT_GUIDE_PAGES) - 1,
-            )
+        import webbrowser
+        from bookledger.services.updates import REPOSITORY_URL
 
-    def about_shift(self, n):
-        self.about_index = max(0, min(len(ABOUT_GUIDE_PAGES) - 1, self.about_index + n))
+        with self.panel(100, parent="body") as panel:
+            self.heading("BookLedger", panel)
+            with dpg.group(horizontal=True):
+                dpg.add_text(
+                    "Version "
+                    + __version__
+                    + "  ·  Personal book collection and inventory manager"
+                )
+                dpg.add_button(
+                    label="Project on GitHub", callback=self.session._open_github
+                )
+        dpg.add_spacer(parent="body", height=7)
+        height = max(295, client_size(self.hwnd)[1] - 315)
+        with self.panel(height, parent="body") as panel:
+            self.heading("BookLedger User Guide", panel)
+            with dpg.table(header_row=False, policy=dpg.mvTable_SizingStretchSame):
+                for _ in range(4):
+                    dpg.add_table_column()
+                with dpg.table_row():
+                    for index, title in enumerate(
+                        (
+                            "Adding Books",
+                            "Catalog and Inventory",
+                            "Sales and Reports",
+                            "Settings",
+                        ),
+                        1,
+                    ):
+                        dpg.add_button(
+                            label=title,
+                            width=-1,
+                            height=32,
+                            callback=lambda s, a, u: self.about_select(u),
+                            user_data=index,
+                        )
+            name, title, blocks = ABOUT_GUIDE_PAGES[self.about_index]
+            with dpg.group(horizontal=True):
+                if name in self.icons:
+                    dpg.add_image(self.icons[name], width=28, height=28)
+                self.heading(title, dpg.top_container_stack())
+                dpg.add_text(f"Page {self.about_index + 1} of {len(ABOUT_GUIDE_PAGES)}")
+            with dpg.child_window(width=-1, height=height - 132, border=False):
+                for kind, label, value in blocks:
+                    if label:
+                        self.heading(label, dpg.top_container_stack())
+                    if isinstance(value, str):
+                        dpg.add_text(value, wrap=900, bullet=kind == "bullet")
+                    else:
+                        for a, b in value:
+                            dpg.add_text(a + " " + b, wrap=900, bullet=True)
+            with dpg.group(horizontal=True):
+                dpg.add_button(
+                    label="Back",
+                    callback=lambda: self.about_shift(-1),
+                    enabled=self.about_index > 0,
+                )
+                dpg.bind_item_theme(
+                    dpg.add_button(
+                        label="Next",
+                        callback=lambda: self.about_shift(1),
+                        enabled=self.about_index < len(ABOUT_GUIDE_PAGES) - 1,
+                    ),
+                    self.primary_theme,
+                )
+        dpg.add_spacer(parent="body", height=7)
+        with self.panel(100, parent="body") as panel:
+            self.heading("License and credits", panel)
+            dpg.add_text("Original source © 2026 hectordoesgorug — MIT License.")
+            with dpg.group(horizontal=True):
+                for label, path in (
+                    ("LICENSE", "LICENSE"),
+                    ("THIRD PARTY NOTICES", "THIRD_PARTY_NOTICES.md"),
+                ):
+                    dpg.add_button(
+                        label=label,
+                        user_data=path,
+                        callback=lambda s, a, u: webbrowser.open(
+                            REPOSITORY_URL + "/blob/main/" + u
+                        ),
+                    )
+
+    def about_select(self, index):
+        self.about_index = max(0, min(len(ABOUT_GUIDE_PAGES) - 1, index))
         dpg.delete_item("body", children_only=True)
         self.about()
 
+    def about_shift(self, n):
+        self.about_select(self.about_index + n)
+
     def update_page(self):
-        self.heading("BookLedger Update", "body")
-        dpg.add_text(
-            "Installed: " + __version__ + "   Available: not checked",
-            parent="body",
-            tag="update-versions",
-        )
-        dpg.add_text(
-            "Check the official BookLedger GitHub releases when ready.",
-            parent="body",
-            tag="update-message",
-            wrap=850,
-        )
-        self.heading("Release notes", "body")
-        dpg.add_input_text(
-            parent="body",
-            tag="update-notes",
-            multiline=True,
-            readonly=True,
-            width=-1,
-            height=300,
-        )
-        dpg.add_text("", tag="update-status", parent="body")
-        with dpg.group(parent="body", horizontal=True):
-            dpg.add_button(
-                label="Check Again", callback=self.update_check, tag="update-check"
+        height = max(500, client_size(self.hwnd)[1] - 110)
+        with self.panel(height, parent="body") as panel:
+            self.heading("BookLedger Update", panel)
+            dpg.add_text(
+                "Installed: " + __version__ + "   Available: not checked",
+                tag="update-versions",
             )
-            for label, action in (
-                ("Open Release Page", "_open_release"),
-                ("Download & Verify", "_download"),
-                ("Cancel Download", "_cancel_download"),
-                ("Open Download Folder", "_open_download_folder"),
-            ):
-                dpg.add_button(
-                    label=label,
-                    callback=lambda s, a, u: getattr(self.update_controller, u)(),
-                    user_data=action,
-                    tag="update" + action,
-                    enabled=False,
-                )
+            dpg.add_text(
+                "Check the official BookLedger GitHub releases when ready.",
+                tag="update-message",
+                wrap=850,
+            )
+            self.heading("Release notes", panel)
+            dpg.add_input_text(
+                tag="update-notes",
+                multiline=True,
+                readonly=True,
+                width=-1,
+                height=max(255, height - 178),
+            )
+            dpg.add_text("", tag="update-status", show=False)
+            dpg.add_progress_bar(
+                tag="update-progress", width=-1, default_value=0, show=False
+            )
+            with dpg.table(header_row=False, policy=dpg.mvTable_SizingStretchSame):
+                for _ in range(5):
+                    dpg.add_table_column()
+                with dpg.table_row():
+                    dpg.bind_item_theme(
+                        dpg.add_button(
+                            label="Check Again",
+                            callback=self.update_check,
+                            tag="update-check",
+                            width=-1,
+                        ),
+                        self.primary_theme,
+                    )
+                    for label, action in (
+                        ("Open Release Page", "update_open_release"),
+                        ("Download & Verify", "update_download"),
+                        ("Cancel Download", "update_cancel_download"),
+                        ("Open Download Folder", "update_open_download_folder"),
+                    ):
+                        dpg.add_button(
+                            label=label,
+                            width=-1,
+                            callback=lambda s, a, u: getattr(self, u)(),
+                            user_data=action,
+                            tag=action,
+                            enabled=False,
+                        )
+        self.update_refresh_view()
+        if not self.session.isolated and not getattr(self, "update_result", None):
+            self.update_check()
 
     def card_at_pointer(self):
         if self.page not in ("Catalog", "Dashboard") or any(
@@ -1711,7 +1775,14 @@ class DesktopApp(DesktopWorkflows, cr.Catalog):
                     except OSError:
                         dpg.add_text("Photo unavailable")
                     dpg.add_text(row["copy_code"])
-                    dpg.add_text(row["status"], color=cr.TEAL)
+                    dpg.add_text(
+                        row["status"],
+                        color=cr.rgb(
+                            ACCENTS[self.session._accent_name][
+                                2 if self.appearance == "Dark" else 1
+                            ]
+                        ),
+                    )
                 with dpg.child_window(width=-1, height=570):
                     for key, label in (
                         ("title", "Title"),
@@ -1743,12 +1814,26 @@ class DesktopApp(DesktopWorkflows, cr.Catalog):
                             and value is not None
                         ):
                             value = self.session.money(value)
-                        dpg.add_text(label, color=cr.TEAL)
+                        dpg.add_text(
+                            label,
+                            color=cr.rgb(
+                                ACCENTS[self.session._accent_name][
+                                    2 if self.appearance == "Dark" else 1
+                                ]
+                            ),
+                        )
                         dpg.add_text(
                             str(value if value is not None else "No Data"), wrap=415
                         )
                     dpg.add_separator()
-                    dpg.add_text("Sale history", color=cr.TEAL)
+                    dpg.add_text(
+                        "Sale history",
+                        color=cr.rgb(
+                            ACCENTS[self.session._accent_name][
+                                2 if self.appearance == "Dark" else 1
+                            ]
+                        ),
+                    )
                     dpg.add_text(
                         self.session._sale_history_text(row.get("sale_history", [])),
                         wrap=415,

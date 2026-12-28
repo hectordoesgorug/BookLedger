@@ -5,7 +5,7 @@
 BookLedger is a portable, offline-first Windows desktop application for managing a personal book collection, physical copies, inventory, sales, and backups.
 
 - Language: Python
-- UI: Tkinter with ttkbootstrap
+- UI: Dear PyGui (legacy ttkbootstrap tests retained during migration)
 - Database: SQLite
 - Packaging: Python packaging with a future portable Windows distribution
 - Architecture: Modular application with a clear separation between UI, services, database access, and configuration.
@@ -28,7 +28,7 @@ Read `README.md` and the relevant documentation in `docs/` before making substan
 - Keep UI code in `src/bookledger/ui/`.
 - Keep business logic in `src/bookledger/services/`.
 - Keep database implementation and schema management in `src/bookledger/db/`.
-- Keep application startup in `src/bookledger/app.py`.
+- Keep application startup in `src/bookledger/desktop.py`.
 - Keep configuration and path handling in their existing modules.
 - Avoid putting business rules directly in UI event handlers.
 - Use the existing database and service interfaces where practical.
