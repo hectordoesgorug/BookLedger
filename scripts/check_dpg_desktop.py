@@ -34,10 +34,48 @@ def main():
         assert "tkinter" not in sys.modules
         assert "ttkbootstrap" not in sys.modules
         app.show("Inventory")
+        app.pump()
         assert len(app.rows) == args.expected_copies
         if app.rows:
+            # Details is read-only and dismisses only on a backdrop click.
+            app.details(app.rows[0]["copy_id"])
+            app.pump()
+            assert dpg.get_item_state("details-dialog")["visible"]
+            x, y = dpg.get_item_pos("details-dialog")
+            pointer = dpg.get_mouse_pos
+            try:
+                dpg.get_mouse_pos = lambda **kwargs: (x + 20, y + 20)
+                app.context_outside()
+                assert dpg.does_item_exist("details-dialog")
+                dpg.get_mouse_pos = lambda **kwargs: (1, 1)
+                app.context_outside()
+                assert not dpg.does_item_exist("details-dialog")
+                assert app.page == "Inventory"
+            finally:
+                dpg.get_mouse_pos = pointer
+            app.pump()
             app.form_open(app.rows[0]["copy_id"])
             app.pump()
+            left_fields = (
+                "title",
+                "subtitle",
+                "author",
+                "isbn",
+                "genre",
+                "publisher",
+                "publication_year",
+                "book_details",
+                "format",
+                "condition",
+            )
+            right_fields = ("edition", "page_count", "srp", "location", "price")
+            for fields in (left_fields, right_fields):
+                starts = [dpg.get_item_rect_min("form-" + key)[0] for key in fields]
+                assert max(starts) - min(starts) <= 2, (fields, starts)
+            assert all(
+                dpg.does_item_exist(tag)
+                for tag in ("form-save", "form-refresh", "form-clear", "form-cancel")
+            )
             # Programmatic displacement and resizing must preserve centered modal controls.
             from bookledger.ui.dpg_window import client_size, client_resize
 

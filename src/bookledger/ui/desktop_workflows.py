@@ -28,17 +28,17 @@ IMAGE_FILTER = (
     "Images\0*.jpg;*.jpeg;*.png;*.webp;*.bmp;*.tif;*.tiff\0All files\0*.*\0\0"
 )
 FORM_FIELDS = (
-    ("isbn", "ISBN"),
+    ("isbn", "ISBN (Optional)"),
     ("title", "Title *"),
-    ("subtitle", "Subtitle"),
+    ("subtitle", "Subtitle (Optional)"),
     ("author", "Author *"),
     ("genre", "Genre *"),
     ("publisher", "Publisher / Imprint"),
     ("publication_year", "Publication Year"),
     ("edition", "Edition"),
     ("page_count", "Page Count"),
-    ("srp", "SRP (reference)"),
-    ("book_details", "Book Details"),
+    ("srp", "SRP"),
+    ("book_details", "Book Details/Synopsis"),
     ("format", "Format *"),
     ("condition", "Condition *"),
     ("location", "Location"),
@@ -195,7 +195,9 @@ class DesktopWorkflows:
             path = self.session.paths.data / path
         try:
             with Image.open(path) as src:
-                image = ImageOps.contain(src.convert("RGBA"), (315, 400))
+                image = ImageOps.contain(
+                    src.convert("RGBA"), (330, self.form_preview_height - 20)
+                )
             self.form_texture = dpg.add_static_texture(
                 image.width,
                 image.height,
@@ -209,7 +211,7 @@ class DesktopWorkflows:
                 height=image.height,
                 pos=(
                     max(6, (350 - image.width) // 2),
-                    max(8, (420 - image.height) // 2),
+                    max(8, (self.form_preview_height - image.height) // 2),
                 ),
             )
             dpg.set_value("form-photo-label", path.name)
@@ -240,8 +242,10 @@ class DesktopWorkflows:
             "location": self.session.catalog.list_locations(),
         }
         self.form_initial = {}
+        providers = tuple(getattr(self.session.metadata_lookup, "providers", ()))
+        self.form_preview_height = 510 if not providers else 420
 
-        def field(key, width=-1):
+        def field(key, width=-1, label_width=140):
             label = dict(FORM_FIELDS)[key]
             raw = existing.get(key, "")
             if key in ("srp", "price"):
@@ -255,12 +259,11 @@ class DesktopWorkflows:
             value = str(raw) if raw is not None else ""
             self.form_initial[key] = value
             width = 530 if width < 0 else width
-            label_width = 135 if width > 300 else 116
             with dpg.group(horizontal=True):
                 dpg.add_text(label)
                 measured = dpg.get_text_size(label)[0]
-                dpg.add_spacer(width=max(0, label_width - measured - 8))
-                control = max(90, width - label_width - 10)
+                dpg.add_spacer(width=max(0, label_width - measured - 12))
+                control = max(90, width - label_width) if width > 300 else 116
                 if key in choices:
                     dpg.add_combo(
                         list(choices[key]),
@@ -308,13 +311,15 @@ class DesktopWorkflows:
             width=960,
             height=700,
         ):
+            dpg.bind_item_theme("edit-form", self.form_window_theme)
             with dpg.group(horizontal=True):
                 with dpg.child_window(width=550, height=-1, border=False):
-                    with self.panel(428) as panel:
+                    with self.panel(428):
                         self.heading("Bibliographic Details", dpg.top_container_stack())
                         for key in ("title", "subtitle", "author", "isbn"):
                             field(key)
                         with dpg.group(horizontal=True):
+                            dpg.add_spacer(width=134)
                             dpg.add_button(
                                 label="Look Up ISBN",
                                 callback=self.form_lookup,
@@ -329,28 +334,74 @@ class DesktopWorkflows:
                             ("publication_year", "srp"),
                         ):
                             with dpg.group(horizontal=True):
-                                for key in pair:
+                                for column, key in enumerate(pair):
                                     with dpg.group():
-                                        field(key, 256)
-                        field("book_details")
+                                        field(key, 256, 140 if column == 0 else 122)
+                        details_value = existing.get("book_details") or ""
+                        self.form_initial["book_details"] = str(details_value)
                         with dpg.group(horizontal=True):
-                            dpg.add_button(label="Shorten", callback=self.form_shorten)
-                            dpg.add_button(label="Review", callback=self.form_review)
+                            dpg.add_text("Book Details/Synopsis")
+                            dpg.add_spacer(
+                                width=max(
+                                    0,
+                                    530
+                                    - dpg.get_text_size("Book Details/Synopsis")[0]
+                                    - 74
+                                    - 158
+                                    - 18,
+                                )
+                            )
+                            self.styled_button(
+                                "Shorten", self.form_shorten, outline=True, width=74
+                            )
+                            self.styled_button(
+                                "Review saved versions",
+                                self.form_review,
+                                outline=True,
+                                width=158,
+                            )
+                        with dpg.group(horizontal=True):
+                            dpg.add_spacer(width=134)
+                            dpg.add_input_text(
+                                tag="form-book_details",
+                                default_value=str(details_value),
+                                multiline=True,
+                                height=82,
+                                width=390,
+                                hint="No Data",
+                            )
+                        dpg.add_text(
+                            "",
+                            tag="form-error-book_details",
+                            color=(235, 90, 90, 255),
+                            wrap=530,
+                            show=False,
+                        )
                     dpg.add_spacer(height=6)
                     with self.panel(150):
                         self.heading("Physical Copy Details", dpg.top_container_stack())
                         for pair in (("format", "location"), ("condition", "price")):
                             with dpg.group(horizontal=True):
-                                for key in pair:
+                                for column, key in enumerate(pair):
                                     with dpg.group():
-                                        field(key, 256)
+                                        field(key, 256, 140 if column == 0 else 122)
                         with dpg.group(horizontal=True):
                             dpg.add_text("Copy Photo *")
-                            dpg.add_text(
-                                "No Photo Selected", tag="form-photo-label", wrap=260
+                            dpg.add_spacer(
+                                width=max(
+                                    0, 140 - dpg.get_text_size("Copy Photo *")[0] - 12
+                                )
                             )
-                            dpg.add_button(
-                                label="Choose Photo", callback=self.form_choose_photo
+                            with dpg.child_window(
+                                width=270, height=27, border=False, no_scrollbar=True
+                            ):
+                                dpg.add_text(
+                                    "No Photo Selected",
+                                    tag="form-photo-label",
+                                    wrap=260,
+                                )
+                            self.styled_button(
+                                "Choose Photo", self.form_choose_photo, width=110
                             )
                         dpg.add_text(
                             "",
@@ -359,27 +410,42 @@ class DesktopWorkflows:
                             wrap=520,
                             show=False,
                         )
-                    with dpg.table(
-                        header_row=False, policy=dpg.mvTable_SizingStretchSame
-                    ):
-                        for _ in range(4):
-                            dpg.add_table_column()
-                        with dpg.table_row():
-                            dpg.bind_item_theme(
-                                dpg.add_button(
-                                    label="Save Book", callback=self.form_save, width=-1
-                                ),
-                                self.primary_theme,
-                            )
-                            dpg.add_button(
-                                label="Refresh", callback=self.form_lookup, width=-1
-                            )
-                            dpg.add_button(
-                                label="Clear", callback=self.form_clear, width=-1
-                            )
-                            dpg.add_button(
-                                label="Cancel", callback=self.form_close, width=-1
-                            )
+                    with dpg.group(horizontal=True):
+                        self.icon_action(
+                            "Save Book",
+                            "form-save.svg",
+                            self.form_save,
+                            width=130,
+                            height=34,
+                            primary=True,
+                            tag="form-save",
+                        )
+                        self.icon_action(
+                            "Refresh",
+                            "form-refresh.svg",
+                            self.form_lookup,
+                            width=130,
+                            height=34,
+                            outline=True,
+                            tag="form-refresh",
+                        )
+                        self.icon_action(
+                            "Clear",
+                            "form-eraser.svg",
+                            self.form_clear,
+                            width=130,
+                            height=34,
+                            danger=True,
+                            tag="form-clear",
+                        )
+                        self.icon_action(
+                            "Cancel",
+                            "form-close.svg",
+                            self.form_close,
+                            width=130,
+                            height=34,
+                            tag="form-cancel",
+                        )
                     if capture:
                         dpg.add_button(
                             label="Discard Incoming Capture",
@@ -387,37 +453,50 @@ class DesktopWorkflows:
                             width=-1,
                         )
                 with dpg.child_window(width=-1, height=-1, border=False):
-                    with self.panel(457):
+                    with self.panel(self.form_preview_height + 43, scroll=False):
                         self.heading("Photo Preview", dpg.top_container_stack())
                         with dpg.child_window(
-                            width=-1, height=420, border=True, tag="form-photo-area"
+                            width=-1,
+                            height=self.form_preview_height,
+                            border=True,
+                            tag="form-photo-area",
+                            no_scrollbar=True,
+                            no_scroll_with_mouse=True,
                         ):
+                            dpg.bind_item_theme("form-photo-area", self._bound_theme)
                             dpg.add_image(
                                 self.blank, tag="form-photo", width=1, height=1
                             )
                             dpg.add_text(
                                 "No Photo Selected",
                                 tag="form-photo-empty",
-                                pos=(120, 196),
+                                pos=(
+                                    max(
+                                        0,
+                                        (
+                                            350
+                                            - dpg.get_text_size("No Photo Selected")[0]
+                                        )
+                                        // 2,
+                                    ),
+                                    self.form_preview_height // 2 - 10,
+                                ),
                             )
                     dpg.add_spacer(height=6)
-                    with self.panel(183):
+                    with self.panel(90 if not providers else 183):
                         self.heading("Metadata Status", dpg.top_container_stack())
                         dpg.add_text(
                             self.form_metadata_status,
                             tag="form-lookup-status",
                             wrap=340,
                         )
-                        from bookledger.provider_registry import PROVIDER_REGISTRY
-
-                        for provider in PROVIDER_REGISTRY:
-                            if provider.implemented:
-                                item = dpg.add_text(
-                                    provider.name + ": Not attempted",
-                                    tag="form-provider-" + provider.name,
-                                    wrap=340,
-                                )
-                                dpg.bind_item_font(item, self.small_font)
+                        for provider in providers:
+                            item = dpg.add_text(
+                                provider.name + ": Not attempted",
+                                tag="form-provider-" + provider.name,
+                                wrap=340,
+                            )
+                            dpg.bind_item_font(item, self.small_font)
         self._photo_preview()
 
     def form_payload(self):

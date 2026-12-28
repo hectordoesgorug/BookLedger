@@ -96,6 +96,7 @@ class DesktopApp(DesktopSettings, DesktopMobile, DesktopWorkflows, cr.Catalog):
             self.button_font = dpg.add_font("C:/Windows/Fonts/segoeuib.ttf", 17)
             self.label_font = dpg.add_font("C:/Windows/Fonts/segoeuib.ttf", 19)
             self.section_font = dpg.add_font("C:/Windows/Fonts/segoeuib.ttf", 20)
+            self.detail_title_font = dpg.add_font("C:/Windows/Fonts/segoeuib.ttf", 24)
         with dpg.texture_registry():
             im = Image.open(resource_path("assets", "banner.png")).convert("RGBA")
             im.thumbnail((186, 62))
@@ -320,6 +321,9 @@ class DesktopApp(DesktopSettings, DesktopMobile, DesktopWorkflows, cr.Catalog):
                 dpg.add_theme_color(dpg.mvThemeCol_Header, (0, 0, 0, 0))
                 dpg.add_theme_color(dpg.mvThemeCol_HeaderHovered, (0, 0, 0, 0))
                 dpg.add_theme_color(dpg.mvThemeCol_HeaderActive, (0, 0, 0, 0))
+        with dpg.theme() as self.form_window_theme:
+            with dpg.theme_component(dpg.mvWindowAppItem):
+                dpg.add_theme_style(dpg.mvStyleVar_WindowPadding, 10, 8)
         with dpg.theme() as self.metric_theme:
             with dpg.theme_component(dpg.mvChildWindow):
                 dpg.add_theme_color(dpg.mvThemeCol_ChildBg, cr.SURFACE, tag="metric-bg")
@@ -859,7 +863,17 @@ class DesktopApp(DesktopSettings, DesktopMobile, DesktopWorkflows, cr.Catalog):
         return button
 
     def icon_action(
-        self, label, icon, callback, *, width, height=34, primary=False, outline=False
+        self,
+        label,
+        icon,
+        callback,
+        *,
+        width,
+        height=34,
+        primary=False,
+        outline=False,
+        danger=False,
+        tag=0,
     ):
         # Single pointer target; draw the icon and bold label in a cached transparent image.
         if not hasattr(self, "action_textures"):
@@ -876,6 +890,8 @@ class DesktopApp(DesktopSettings, DesktopMobile, DesktopWorkflows, cr.Catalog):
                 2 if self.appearance == "Dark" else 1
             ]
         )
+        if danger:
+            fg = accent = "#ffa8a1" if self.appearance == "Dark" else "#a72820"
         background = (
             ACCENTS[self.session._accent_name][0] if primary else tuple(cr.SURFACE)
         )
@@ -952,6 +968,7 @@ class DesktopApp(DesktopSettings, DesktopMobile, DesktopWorkflows, cr.Catalog):
             )
         b = dpg.add_image_button(
             self.action_textures[key],
+            tag=tag,
             width=max(50, width),
             height=height,
             callback=callback,
@@ -2337,6 +2354,11 @@ class DesktopApp(DesktopSettings, DesktopMobile, DesktopWorkflows, cr.Catalog):
         return None
 
     def double_click(self, *_):
+        if (
+            self._modal_open()
+            or getattr(self, "_details_dismiss_frame", -1) == dpg.get_frame_count()
+        ):
+            return
         if self.page == "Inventory":
             return
         cid = self.card_at_pointer()
@@ -2344,6 +2366,8 @@ class DesktopApp(DesktopSettings, DesktopMobile, DesktopWorkflows, cr.Catalog):
             self.workflow("details", cid)
 
     def right_click(self, *_):
+        if self._modal_open():
+            return
         if self.page == "Inventory":
             return
         self.close_context()
@@ -2426,6 +2450,18 @@ class DesktopApp(DesktopSettings, DesktopMobile, DesktopWorkflows, cr.Catalog):
         self.workflow(action, cid)
 
     def context_outside(self, *_):
+        if (
+            dpg.does_item_exist("details-dialog")
+            and dpg.is_item_visible("details-dialog")
+            and not dpg.does_item_exist("notice")
+        ):
+            x, y = dpg.get_mouse_pos(local=False)
+            a, b = dpg.get_item_pos("details-dialog")
+            w, h = dpg.get_item_rect_size("details-dialog")
+            if w > 0 and h > 0 and not (a <= x < a + w and b <= y < b + h):
+                self._details_dismiss_frame = dpg.get_frame_count()
+                self.details_close()
+            return
         if dpg.does_item_exist("copy-context"):
             x, y = dpg.get_mouse_pos(local=False)
             a, b = dpg.get_item_pos("copy-context")
@@ -2441,101 +2477,144 @@ class DesktopApp(DesktopSettings, DesktopMobile, DesktopWorkflows, cr.Catalog):
             dpg.delete_item("copy-context")
 
     def details(self, cid):
+        from PIL import ImageOps
+        from bookledger.ui.status_colors import (
+            INVENTORY_STATUS_COLORS,
+            NEUTRAL_COLOR,
+            status_color_for_theme,
+        )
+
         row = self.session.catalog.get_copy_details(cid)
         if row is None:
             return
-        if dpg.does_item_exist("details-dialog"):
-            dpg.delete_item("details-dialog")
-        self.details_texture = None
+        self.details_close()
+        accent = self.accent_text()
+        price = self.session.money(row["display_price_minor"])
+        copy_label = (
+            f"Copy {row['display_copy_number']} of {row['display_copy_count']}"
+            if "display_copy_number" in row and "display_copy_count" in row
+            else f"Copy {row['copy_number']}"
+        )
+        status = row.get("status", "")
+        theme = "bootstrap-dark" if self.appearance == "Dark" else "bootstrap-light"
+
+        def centered(text, font, color=cr.TEXT):
+            width = dpg.get_text_size(str(text), font=font)[0]
+            with dpg.group(horizontal=True):
+                dpg.add_spacer(width=max(0, (160 - width) / 2 - 6))
+                dpg.bind_item_font(dpg.add_text(str(text), color=color), font)
+
+        def field(label, value, *, title=False):
+            if value is None or value == "":
+                return
+            with dpg.group(horizontal=True, horizontal_spacing=3):
+                dpg.bind_item_font(dpg.add_text(label + ":"), self.button_font)
+                label_width = dpg.get_text_size(label + ":", font=self.button_font)[0]
+                value_tag = dpg.add_text(str(value), wrap=max(120, 395 - label_width))
+                if title:
+                    dpg.bind_item_font(value_tag, self.detail_title_font)
+            dpg.add_spacer(height=1)
+
         with self._dialog_window(
             tag="details-dialog",
             label="View Details - " + row["copy_code"],
             width=650,
             height=650,
         ):
-            with dpg.group(horizontal=True):
-                with dpg.child_window(width=176, height=570):
-                    try:
-                        from PIL import ImageOps
-
-                        with Image.open(
-                            self.session.paths.data / row["photo_path"]
-                        ) as src:
-                            im = ImageOps.contain(src.convert("RGBA"), (156, 234))
-                        self.details_texture = dpg.add_static_texture(
-                            im.width,
-                            im.height,
-                            array("f", [v / 255 for v in im.tobytes()]),
-                            parent="textures",
-                        )
-                        dpg.add_image(self.details_texture)
-                    except OSError:
-                        dpg.add_text("Photo unavailable")
-                    dpg.add_text(row["copy_code"])
-                    dpg.add_text(
-                        row["status"],
-                        color=cr.rgb(
-                            ACCENTS[self.session._accent_name][
-                                2 if self.appearance == "Dark" else 1
-                            ]
-                        ),
-                    )
-                with dpg.child_window(width=-1, height=570):
-                    for key, label in (
-                        ("title", "Title"),
-                        ("subtitle", "Subtitle"),
-                        ("author", "Author"),
-                        ("isbn", "ISBN"),
-                        ("genre", "Genre"),
-                        ("publisher", "Publisher"),
-                        ("publication_year", "Publication Year"),
-                        ("edition", "Edition"),
-                        ("page_count", "Page Count"),
-                        ("metadata_source", "Metadata"),
-                        ("srp_minor", "SRP (reference)"),
-                        ("copy_number", "Physical Copy"),
-                        ("copy_id", "Internal Copy ID"),
-                        ("copy_code", "Copy Code"),
-                        ("format", "Format"),
-                        ("condition", "Condition"),
-                        ("location", "Location"),
-                        ("status", "Status"),
-                        ("display_price_minor", "Price"),
-                        ("book_details", "Book Details"),
-                    ):
-                        value = row.get(key)
-                        if key == "subtitle" and not value:
-                            continue
-                        if (
-                            key in ("srp_minor", "display_price_minor")
-                            and value is not None
-                        ):
-                            value = self.session.money(value)
-                        dpg.add_text(
-                            label,
-                            color=cr.rgb(
-                                ACCENTS[self.session._accent_name][
-                                    2 if self.appearance == "Dark" else 1
-                                ]
+            dpg.bind_item_theme("details-dialog", self.form_window_theme)
+            with self.panel(-1, scroll=False):
+                self.heading("View Details", dpg.top_container_stack())
+                dpg.add_spacer(height=4)
+                with dpg.group(horizontal=True):
+                    with dpg.child_window(
+                        width=180, height=-43, border=False, no_scrollbar=True
+                    ) as cover:
+                        dpg.bind_item_theme(cover, self.metric_theme)
+                        try:
+                            with Image.open(
+                                self.session.paths.data / row["photo_path"]
+                            ) as src:
+                                im = ImageOps.contain(src.convert("RGBA"), (156, 234))
+                            self.details_texture = dpg.add_static_texture(
+                                im.width,
+                                im.height,
+                                array("f", [v / 255 for v in im.tobytes()]),
+                                parent="textures",
+                            )
+                            with dpg.group(horizontal=True):
+                                dpg.add_spacer(width=max(0, (160 - im.width) / 2 - 6))
+                                dpg.add_image(self.details_texture)
+                        except (OSError, TypeError, ValueError):
+                            dpg.add_text("Photo unavailable")
+                        dpg.add_spacer(height=3)
+                        centered(row["copy_code"], self.button_font)
+                        centered(
+                            status,
+                            self.button_font,
+                            cr.rgb(
+                                status_color_for_theme(
+                                    INVENTORY_STATUS_COLORS.get(status, NEUTRAL_COLOR),
+                                    theme,
+                                )
                             ),
                         )
-                        dpg.add_text(
-                            str(value if value is not None else "No Data"), wrap=415
+                        dpg.add_spacer(height=2)
+                        centered(price, self.label_font, accent)
+                    with self.panel(-43):
+                        field("Title", row.get("title"), title=True)
+                        for key, label in (
+                            ("subtitle", "Subtitle"),
+                            ("author", "Author"),
+                            ("isbn", "ISBN"),
+                            ("genre", "Genre"),
+                            ("publisher", "Publisher"),
+                            ("publication_year", "Publication Year"),
+                            ("edition", "Edition"),
+                            ("page_count", "Page Count"),
+                            ("metadata_source", "Metadata"),
+                        ):
+                            field(label, row.get(key))
+                        if row.get("srp_minor") is not None:
+                            field(
+                                "SRP (reference)", self.session.money(row["srp_minor"])
+                            )
+                        dpg.add_spacer(height=4)
+                        self.heading("Copy information", dpg.top_container_stack())
+                        dpg.add_spacer(height=8)
+                        field("Physical Copy", copy_label)
+                        for key, label in (
+                            ("copy_id", "Internal Copy ID"),
+                            ("copy_code", "Copy Code"),
+                            ("format", "Format"),
+                            ("condition", "Condition"),
+                            ("location", "Location"),
+                            ("status", "Status"),
+                        ):
+                            field(label, row.get(key))
+                        field("Price", price)
+                        if row.get("book_details"):
+                            self.heading("Book Details", dpg.top_container_stack())
+                            dpg.add_text(str(row["book_details"]), wrap=395)
+                        dpg.add_spacer(height=6)
+                        self.heading(
+                            "Sale History / Void Log", dpg.top_container_stack()
                         )
-                    dpg.add_separator()
-                    dpg.add_text(
-                        "Sale history",
-                        color=cr.rgb(
-                            ACCENTS[self.session._accent_name][
-                                2 if self.appearance == "Dark" else 1
-                            ]
-                        ),
+                        dpg.add_text(
+                            self.session._sale_history_text(
+                                row.get("sale_history", [])
+                            ),
+                            wrap=395,
+                        )
+                with dpg.group(horizontal=True):
+                    dpg.add_spacer(width=548)
+                    self.styled_button(
+                        "Close",
+                        self.details_close,
+                        primary=True,
+                        width=58,
+                        height=32,
+                        tag="details-close",
                     )
-                    dpg.add_text(
-                        self.session._sale_history_text(row.get("sale_history", [])),
-                        wrap=415,
-                    )
-            dpg.add_button(label="Close", callback=self.details_close)
 
     def details_close(self):
         if dpg.does_item_exist("details-dialog"):

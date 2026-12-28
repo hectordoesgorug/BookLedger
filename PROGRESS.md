@@ -36,6 +36,12 @@ Root modal stacking could prevent an unsaved-form confirmation from rendering. T
 
 Focused isolated-library verification covered untouched Add cancellation, dirty Add discard confirmation, cancellation via button callback and Escape, confirmed discard, retained form values, and database integrity. A native Win32 close message with a confirmation open exited the render loop without the reported assertion. The rebuilt portable candidate launched with the 800-copy library; physical button acceptance remains manual.
 
+## v2.0.0 development - book details and intake layout
+
+The read-only Details modal restores the established cover, copy-code, status and price block; inline bold labels; larger title; section headings; and bottom-right Close action. Blank optional fields are omitted as in the original view. Clicking its backdrop dismisses the Details modal without navigating the workspace. Add/Edit retains the same field identities and actions, aligns common field columns, positions ISBN and synopsis controls with their fields, restores the four original action icons, and uses a centered photo canvas with a compact metadata panel for disabled providers. The Add/Edit backdrop remains non-dismissing.
+
+Actual mouse interaction on the isolated fixture verified clicking inside and outside Details, Close, Add/Edit backdrop protection, Cancel, nested discard confirmation and unsaved-input restoration. SQLite integrity passed. The rebuilt portable package contains the offline 800-copy fixture and launched successfully.
+
 ## v2.0.0 development - remaining migration phases
 
 1. Main-page visual alignment, including responsive layout and compact controls: accepted in manual visual review on December 28, 2026.
