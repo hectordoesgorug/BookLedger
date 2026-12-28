@@ -76,6 +76,40 @@ def main():
             for fields in (left_fields, right_fields):
                 starts = [dpg.get_item_rect_min("form-" + key)[0] for key in fields]
                 assert max(starts) - min(starts) <= 2, (fields, starts)
+
+            def assert_field_spacing():
+                right_edges = []
+                for left, right in (
+                    ("genre", "edition"),
+                    ("publisher", "page_count"),
+                    ("publication_year", "srp"),
+                    ("format", "location"),
+                    ("condition", "price"),
+                ):
+                    left_x = dpg.get_item_rect_min("form-" + left)[0]
+                    left_width = dpg.get_item_rect_size("form-" + left)[0]
+                    right_label_x = dpg.get_item_rect_min("form-label-" + right)[0]
+                    assert 14 <= right_label_x - left_x - left_width <= 18
+                    right_edges.append(
+                        dpg.get_item_rect_min("form-" + right)[0]
+                        + dpg.get_item_rect_size("form-" + right)[0]
+                    )
+                title_end = (
+                    dpg.get_item_rect_min("form-title")[0]
+                    + dpg.get_item_rect_size("form-title")[0]
+                )
+                assert all(abs(edge - title_end) <= 2 for edge in right_edges)
+                for field in ("location", "price"):
+                    assert (
+                        dpg.get_item_rect_min("form-choose-photo")[0]
+                        == dpg.get_item_rect_min("form-" + field)[0]
+                    )
+                    assert (
+                        dpg.get_item_rect_size("form-choose-photo")[0]
+                        == dpg.get_item_rect_size("form-" + field)[0]
+                    )
+
+            assert_field_spacing()
             assert all(
                 dpg.does_item_exist(tag)
                 for tag in ("form-save", "form-refresh", "form-clear", "form-cancel")
@@ -126,6 +160,7 @@ def main():
             app.pump()
             app.form_open()
             app.pump()
+            assert_field_spacing()
             dpg.set_value("form-title", "Unsaved synthetic title")
             dpg.set_item_pos("edit-form", (-5000, -5000))
             assert_form_visible()

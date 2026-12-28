@@ -48,6 +48,10 @@ A screen recording showed a two-pixel vertical shift of the BookLedger content w
 
 Native wheel input on all nine pages left the sidebar and heading stationary. The Catalog grid still scrolled from 0 to 85 pixels; a collapsed sidebar at a 1,000 × 650 client size also remained stationary. Database integrity passed on the isolated 800-copy fixture.
 
+## v2.0.0 development - Add/Edit Book field spacing
+
+The intake form now uses a consistent 16-pixel gap between paired fields, with both columns aligned to the full-width input boundary. Choose Photo matches the Location and Price controls in width and horizontal position. The isolated 800-copy dialog smoke check verified both Add and Edit geometry, centered-dialog resize recovery, unsaved-input preservation and native close.
+
 ## v2.0.0 development - remaining migration phases
 
 1. Main-page visual alignment, including responsive layout and compact controls: accepted in manual visual review on December 28, 2026.

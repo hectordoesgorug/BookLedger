@@ -260,10 +260,10 @@ class DesktopWorkflows:
             self.form_initial[key] = value
             width = 530 if width < 0 else width
             with dpg.group(horizontal=True):
-                dpg.add_text(label)
+                dpg.add_text(label, tag="form-label-" + key)
                 measured = dpg.get_text_size(label)[0]
                 dpg.add_spacer(width=max(0, label_width - measured - 12))
-                control = max(90, width - label_width) if width > 300 else 116
+                control = max(90, width - label_width) if width > 300 else 126
                 if key in choices:
                     dpg.add_combo(
                         list(choices[key]),
@@ -333,7 +333,7 @@ class DesktopWorkflows:
                             ("publisher", "page_count"),
                             ("publication_year", "srp"),
                         ):
-                            with dpg.group(horizontal=True):
+                            with dpg.group(horizontal=True, horizontal_spacing=16):
                                 for column, key in enumerate(pair):
                                     with dpg.group():
                                         field(key, 256, 140 if column == 0 else 122)
@@ -381,7 +381,7 @@ class DesktopWorkflows:
                     with self.panel(150):
                         self.heading("Physical Copy Details", dpg.top_container_stack())
                         for pair in (("format", "location"), ("condition", "price")):
-                            with dpg.group(horizontal=True):
+                            with dpg.group(horizontal=True, horizontal_spacing=16):
                                 for column, key in enumerate(pair):
                                     with dpg.group():
                                         field(key, 256, 140 if column == 0 else 122)
@@ -393,15 +393,18 @@ class DesktopWorkflows:
                                 )
                             )
                             with dpg.child_window(
-                                width=270, height=27, border=False, no_scrollbar=True
+                                width=258, height=27, border=False, no_scrollbar=True
                             ):
                                 dpg.add_text(
                                     "No Photo Selected",
                                     tag="form-photo-label",
-                                    wrap=260,
+                                    wrap=248,
                                 )
                             self.styled_button(
-                                "Choose Photo", self.form_choose_photo, width=110
+                                "Choose Photo",
+                                self.form_choose_photo,
+                                width=126,
+                                tag="form-choose-photo",
                             )
                         dpg.add_text(
                             "",
