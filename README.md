@@ -17,7 +17,7 @@ BookLedger v1.2.0 is the latest published stable release. The [Releases page](ht
 
 See the [v1.2.0 release page](https://github.com/hectordoesgorug/BookLedger/releases/tag/v1.2.0) for release notes and all assets.
 
-The current development source is version 2.0.0, prepared for release-candidate validation. It includes the redesigned desktop interface and storage-integrity corrections described in the repository's draft release notes. v1.2.0 remains the latest published stable release.
+The current development source is version 2.0.0. A Dear PyGui desktop migration is in progress to improve responsiveness while preserving the existing library and workflows. The prior release-candidate artifacts remain unchanged. v1.2.0 remains the latest published stable release.
 
 ## Features
 

@@ -18,6 +18,14 @@
 - `bookledger.services.backups`: verified backup archives and restore workflow.
 - `bookledger.paths`: portable data locations and verified legacy-file migration.
 
+## Desktop renderer migration
+
+Dear PyGui is the selected desktop UI framework for the next v2.0.0 candidate. The decision follows testing with a synthetic library of 800 physical copies and 672 bibliographic records. On the same Windows machine, the earlier standalone Catalog comparison reported first usable viewport latency of 942 ms with ttkbootstrap and 50 ms with Dear PyGui; rapid wheel scrolling measured 209 ms and 34 ms respectively. Those measurements are for the isolated Catalog implementation, not whole-application acceptance. The integrated development UI must preserve the existing layout, copy identity, workflows, themes and backend behavior.
+
+The new desktop entry point, `bookledger.desktop`, initializes library services through `bookledger.ui.desktop_session` and the Dear PyGui window through `bookledger.ui.desktop_dpg`. The renderer uses bounded viewport realization and background image decoding; textures and GUI changes are applied on the GUI thread. The desktop workflow layer calls existing catalog, lifecycle, reports, poster, backup, configuration and metadata services. SQLite schema, portable paths, the Android companion and local transfer protocol are unchanged.
+
+During migration, the legacy launch command remains available and the new entry point requires an explicit isolated test library. Both toolkit dependencies are retained while the remaining workflows and packaging are ported. The final executable must not depend on Tkinter or ttkbootstrap. The migration is not a release approval; Windows packaging, real mobile transfer, integrated-graphics behavior, visual fidelity and comprehensive manual acceptance remain necessary before replacement. Semantic Windows accessibility limitations are documented rather than requiring development of a custom accessibility layer.
+
 ## Data ownership
 `book_records` owns bibliographic metadata shared by an edition/ISBN, including the main Title and optional Subtitle. The active Book Details value remains in `book_details`; `book_details_original` and `book_details_shortened` retain the saved comparison source and generated candidate. `copies` owns physical-copy fields, the one current Price, and stable Copy IDs. `sales` is an append-only history of Price/date events; status reversals keep their recorded history and do not void revenue. A later transition back to Sold appends another event. Photo paths are stored relative to the portable data folder so moving the folder does not invalidate image references.
 

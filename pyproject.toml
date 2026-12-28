@@ -7,13 +7,14 @@ name = "bookledger"
 dynamic = ["version"]
 description = "Portable offline-first book collection and inventory manager"
 requires-python = ">=3.10"
-dependencies = ["Pillow>=10.0", "ttkbootstrap>=1.10", "qrcode>=8.2", "zeroconf>=0.132"]
+dependencies = ["Pillow>=10.0", "ttkbootstrap>=1.10", "dearpygui>=2.3.1,<3", "qrcode>=8.2", "zeroconf>=0.132"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0", "pyinstaller>=6.0"]
 
 [project.scripts]
 bookledger = "bookledger.app:main"
+bookledger-dpg = "bookledger.desktop:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}

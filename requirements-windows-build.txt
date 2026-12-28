@@ -10,3 +10,4 @@ pywin32-ctypes==0.2.3
 qrcode==8.2
 ttkbootstrap==2.2.3
 zeroconf==0.153.0
+dearpygui==2.3.1

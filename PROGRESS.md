@@ -1,5 +1,13 @@
 # Development and release status
 
+## v2.0.0 development - Dear PyGui desktop migration
+
+Dear PyGui has been selected to replace ttkbootstrap for the desktop because the 800-copy comparison demonstrated materially better Catalog responsiveness. Development is isolated on a migration branch while the existing desktop entry point and frozen release candidate remain intact. The new source entry point and service-backed renderer do not import Tkinter.
+
+The initial source integration renders all nine navigation pages and six Settings tabs. A local source-level smoke run traversed all 800 Catalog identities, opened Details and Edit windows, and verified the Tkinter module was not loaded. A separate disposable library test created a physical copy, edited its price, returned to 800 active copies after moving the test record to Trash, and passed database and backup verification. Two focused service initialization and sort-order tests passed.
+
+Remaining work includes complete mobile pairing/capture integration, update download controls, settings and form parity, layout refinement and Windows packaging. The current Dear PyGui entry point is development-only and requires an explicit isolated library. Do not use it with a live library before manual acceptance.
+
 ## v2.0.0 development — 800-copy Catalog scalability
 
 Implemented viewport-based Catalog rendering with native card reuse and bounded background cover decoding. A source benchmark against the previous performance-corrected commit used 800 disposable physical copies and 672 bibliographic records. First Catalog entry fell from 42.23 seconds to 0.98 seconds, repeated entry from 40.14 to 0.88 seconds, sorting from 6.87 to 0.23 seconds and wheel-step latency from 248 to 63 ms. The benchmark realized only 15–20 cards at its sampled positions, compared with 800 previously; native interaction sampled up to 25. The first and returned-top settled captures were pixel-identical. The previous implementation showed corrupt and blank viewport captures at distant scroll positions, while corrected settled captures displayed the expected cards.
