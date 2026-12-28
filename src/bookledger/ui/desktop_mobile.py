@@ -74,7 +74,7 @@ class DesktopMobile:
                                 callback=self.unpair_device,
                             )
         dpg.add_spacer(height=8)
-        with self.panel(208) as panel:
+        with self.panel(222, scroll=False) as panel:
             self.heading("Connect your phone", panel)
             for index, step in enumerate(
                 (
@@ -88,10 +88,6 @@ class DesktopMobile:
                 with dpg.group(horizontal=True):
                     dpg.add_image(self.setup_icons[index], width=20, height=20)
                     dpg.add_text(step, wrap=900)
-            dpg.add_text(
-                "Local HTTP requests are authenticated but unencrypted. Use a trusted network.",
-                wrap=900,
-            )
         self._mobile_last_refresh = 0
         self._mobile_qr_payload = None
         self.refresh_mobile_view(force=True)

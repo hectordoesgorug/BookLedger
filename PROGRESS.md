@@ -12,6 +12,20 @@ The subsequent visual pass used the previously captured ttkbootstrap screens as 
 
 Verification on Windows: the full pinned regression suite passed 771 tests before the final visual adjustments; seven focused tests (including the two additional session tests) and the final interactive source smoke check passed. The latter rendered nine pages, traversed all 800 Catalog identities, opened Details/Edit, and verified database integrity. Direct interaction verified navigation, Add Book, Catalog context menu, six Settings tabs, and appearance controls. Synthetic isolated-library checks covered create/edit/trash, backup verification, incoming capture identity and poster export. Both rebuilt Windows packages launched successfully using a fresh isolated 800-copy/672-title fixture with clean SQLite integrity and foreign-key checks. Neither package archive contains the Tkinter/ttkbootstrap runtime, and both contain the original signed Android APK unchanged. Exact workflow parity, physical phone pairing, live metadata, integrated graphics, and manual visual acceptance remain pending; this development checkpoint does not authorize release.
 
+## v2.0.0 development - compact desktop controls
+
+The collapsed sidebar displays the app icon. Quick actions, Acquisitions and user-guide shortcuts use rounded, defined icon buttons; Catalog has a stronger collection subheading. Copy menus use compact, left-aligned rows and retain dismissal and disabled current-status behavior. Sale History columns stretch with the workspace. Mobile setup instructions and Customize accent controls fit more compactly, and the About repository action is vertically centered and bold.
+
+The Windows regression suite passed 772 tests with two legacy Tk geometry skips during this pass. Subsequent direct interaction verified navigation, menus, sorting, selection and Settings; window geometry checks verified the compact eight-action menu, collapsed branding and proportional Sale History widths at 1,280 and 1,820 pixels. A rebuilt portable package excludes Tkinter and is available for isolated manual inspection.
+
+## v2.0.0 development - remaining migration phases
+
+1. Complete main-page visual alignment, including responsive layout and compact controls.
+2. Align and refine dialogs, Add/Edit Book windows, and other popups against the existing desktop design.
+3. Perform end-to-end functional acceptance, including data integrity, intake, mobile pairing and transfer, and integrated-graphics testing.
+4. Prepare release readiness: reconcile documentation, verification results and outstanding limitations.
+5. Build and verify final Windows packages and release artifacts. Publication remains a separate decision.
+
 ## v2.0.0 development - desktop visual acceptance refinements
 
 The desktop shell, dashboard, Catalog, Inventory, Acquisitions, Sale History, Reports, Settings and About have been refined against the established ttkbootstrap layout. Navigation uses a single hit target with distinct active and hover icon treatments; dashboard and action styling, accent-aware Catalog titles, search icon and footer alignment have been restored. Catalog supports additional Genre, Condition, Location and Status sorting without changing copy identity. Card rendering now retains the actual grid position separately from label placement, correcting right-click targeting after sorting and scrolling. Copy context menus use a fixed size, dismiss on outside clicks and select the intended copy. Inventory and Sale History use one row selection, and Sale History opens details on double-click.

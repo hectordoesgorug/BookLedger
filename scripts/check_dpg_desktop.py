@@ -39,6 +39,30 @@ def main():
             if page in ("Dashboard", "Catalog"):
                 app.wait_covers()
             print("Rendered", page)
+        app.show("Sale History")
+        for _ in range(5):
+            app.frame()
+        sales_rows = dpg.get_item_children("sales-table", 1)
+
+        def sales_width():
+            return sum(
+                dpg.get_item_rect_size(cell)[0]
+                for cell in dpg.get_item_children(sales_rows[0], 1)
+            )
+
+        previous_width = sales_width() if sales_rows else 0
+        app.collapse()
+        for _ in range(20):
+            app.frame()
+            if not sales_rows or sales_width() > previous_width:
+                break
+        assert dpg.get_item_configuration("brand")["texture_tag"] == app.brand_icon
+        if sales_rows:
+            assert sales_width() > previous_width, (previous_width, sales_width())
+        app.collapse()
+        for _ in range(5):
+            app.frame()
+        assert dpg.get_item_configuration("brand")["texture_tag"] == app.banner
         app.show("Catalog")
         app.wait_covers()
         expected = {row["copy_id"] for row in app.rows}
@@ -64,6 +88,20 @@ def main():
         assert visited == expected, (len(visited), len(expected))
         if expected:
             copy_id = app.rows[0]["copy_id"]
+            app.copy_context(copy_id)
+            for _ in range(5):
+                app.frame()
+            menu_width, menu_height = dpg.get_item_rect_size("copy-context")
+            assert menu_width <= 200 and menu_height <= 180
+            actions = dpg.get_item_children("copy-context", 1)
+            assert len(actions) == 8
+            _, last_y = dpg.get_item_rect_min(actions[-1])
+            _, last_height = dpg.get_item_rect_size(actions[-1])
+            assert (
+                last_y + last_height
+                <= dpg.get_item_pos("copy-context")[1] + menu_height
+            )
+            app.close_context()
             app.details(copy_id)
             app.pump()
             app.details_close()

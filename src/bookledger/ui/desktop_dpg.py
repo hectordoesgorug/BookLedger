@@ -102,6 +102,11 @@ class DesktopApp(DesktopSettings, DesktopMobile, DesktopWorkflows, cr.Catalog):
             values = array("f", [x / 255 for x in im.tobytes()])
             self.banner_size = im.size
             self.banner = dpg.add_static_texture(im.width, im.height, values)
+            icon = Image.open(resource_path("assets", "icon.ico")).convert("RGBA")
+            icon.thumbnail((44, 44))
+            self.brand_icon = dpg.add_static_texture(
+                icon.width, icon.height, array("f", [v / 255 for v in icon.tobytes()])
+            )
             self.icons = {}
             for name, file, _ in NAVIGATION_ITEMS:
                 mask = render_svg_icon(
@@ -175,6 +180,7 @@ class DesktopApp(DesktopSettings, DesktopMobile, DesktopWorkflows, cr.Catalog):
                             )
                         )
         self.nav_state = {}
+        self.action_buttons = {}
         self.card_title_color = self.accent_text()
         dpg.delete_item("sidebar")
         dpg.add_child_window(
@@ -218,6 +224,12 @@ class DesktopApp(DesktopSettings, DesktopMobile, DesktopWorkflows, cr.Catalog):
             pos=(10, 10),
             callback=lambda: self.session._open_github(),
         )
+        with dpg.theme() as brand_theme:
+            with dpg.theme_component(dpg.mvImageButton):
+                dpg.add_theme_style(dpg.mvStyleVar_FramePadding, 0, 0)
+                dpg.add_theme_style(dpg.mvStyleVar_FrameBorderSize, 0)
+                dpg.add_theme_color(dpg.mvThemeCol_Button, (0, 0, 0, 0))
+        dpg.bind_item_theme("brand", brand_theme)
         for i, p in enumerate(PAGES):
             # One full-row button and one texture; no independently hovered icon.
             dpg.add_image_button(
@@ -260,6 +272,7 @@ class DesktopApp(DesktopSettings, DesktopMobile, DesktopWorkflows, cr.Catalog):
                 )
                 dpg.add_theme_color(dpg.mvThemeCol_Text, (255, 255, 255, 255))
                 dpg.add_theme_style(dpg.mvStyleVar_FrameBorderSize, 0)
+                dpg.add_theme_style(dpg.mvStyleVar_FrameRounding, 8)
         with dpg.theme() as self.accent_outline:
             with dpg.theme_component(dpg.mvButton):
                 dpg.add_theme_color(dpg.mvThemeCol_Button, cr.SURFACE, tag="outline-bg")
@@ -276,18 +289,21 @@ class DesktopApp(DesktopSettings, DesktopMobile, DesktopWorkflows, cr.Catalog):
                 with dpg.theme_component(dpg.mvImageButton):
                     dpg.add_theme_color(
                         dpg.mvThemeCol_Button,
-                        cr.TEAL if primary else cr.SURFACE,
+                        (0, 0, 0, 0),
                         tag=attr + "-bg",
                     )
                     dpg.add_theme_color(
                         dpg.mvThemeCol_Border,
-                        self.accent_text() if outline else cr.BORDER,
+                        (0, 0, 0, 0),
                         tag=attr + "-border",
                     )
                     dpg.add_theme_style(dpg.mvStyleVar_FramePadding, 0, 0)
-                    dpg.add_theme_style(
-                        dpg.mvStyleVar_FrameBorderSize, 0 if primary else 1
-                    )
+                    dpg.add_theme_style(dpg.mvStyleVar_FrameRounding, 8)
+                    dpg.add_theme_style(dpg.mvStyleVar_FrameBorderSize, 0)
+                    for state in ("ButtonHovered", "ButtonActive"):
+                        dpg.add_theme_color(
+                            getattr(dpg, "mvThemeCol_" + state), (0, 0, 0, 0)
+                        )
             setattr(self, attr, theme)
         with dpg.theme() as self.danger_theme:
             with dpg.theme_component(dpg.mvButton):
@@ -507,7 +523,14 @@ class DesktopApp(DesktopSettings, DesktopMobile, DesktopWorkflows, cr.Catalog):
         bw = w - x - 18
         dpg.configure_item("sidebar", width=sw, height=h)
         dpg.configure_item("pairing-footer", pos=(10, h - 25), show=not self.collapsed)
-        dpg.configure_item("brand", show=not self.collapsed)
+        dpg.configure_item(
+            "brand",
+            texture_tag=self.brand_icon if self.collapsed else self.banner,
+            pos=(12, 18) if self.collapsed else (10, 10),
+            width=44 if self.collapsed else self.banner_size[0],
+            height=44 if self.collapsed else self.banner_size[1],
+            show=True,
+        )
         dpg.configure_item(
             "shop-logo",
             show=not self.collapsed and self.shop_texture is not None,
@@ -518,6 +541,7 @@ class DesktopApp(DesktopSettings, DesktopMobile, DesktopWorkflows, cr.Catalog):
             "collapse", pos=(x, 23), label=">>" if self.collapsed else "<<"
         )
         dpg.configure_item("heading", pos=(x + 47, 14))
+        dpg.configure_item("catalog-subtitle", pos=(x + 2, 83), color=cr.TEXT)
         dpg.configure_item("search", pos=(w - 270, 23), width=248)
         dpg.configure_item("search-icon", pos=(w - 294, 22))
         for tag, off in (("add", 145), ("refresh", 255), ("edit", 280)):
@@ -579,6 +603,7 @@ class DesktopApp(DesktopSettings, DesktopMobile, DesktopWorkflows, cr.Catalog):
     def show(self, page):
         self.close_context()
         self.page = page
+        self.action_buttons.clear()
         self.selected = None
         for cid in tuple(self.cards):
             self._remove(cid)
@@ -598,6 +623,9 @@ class DesktopApp(DesktopSettings, DesktopMobile, DesktopWorkflows, cr.Catalog):
         if dpg.does_item_exist("catalog-subtitle"):
             dpg.configure_item(
                 "catalog-subtitle", show=page in ("Catalog", "Inventory")
+            )
+            dpg.bind_item_font(
+                "catalog-subtitle", self.label_font if page == "Catalog" else self.font
             )
             dpg.set_value(
                 "catalog-subtitle",
@@ -734,6 +762,19 @@ class DesktopApp(DesktopSettings, DesktopMobile, DesktopWorkflows, cr.Catalog):
         )
 
     def refresh_navigation(self):
+        for item, was_hovered in tuple(self.action_buttons.items()):
+            if not dpg.does_item_exist(item):
+                self.action_buttons.pop(item)
+                continue
+            hovered = dpg.is_item_hovered(item)
+            if hovered != was_hovered:
+                self.action_buttons[item] = hovered
+                dpg.configure_item(
+                    item,
+                    tint_color=(220, 220, 220, 255)
+                    if hovered
+                    else (255, 255, 255, 255),
+                )
         mx, my = dpg.get_mouse_pos(local=False)
         width = 44 if self.collapsed else 186
         for i, p in enumerate(PAGES):
@@ -795,10 +836,21 @@ class DesktopApp(DesktopSettings, DesktopMobile, DesktopWorkflows, cr.Catalog):
                 2 if self.appearance == "Dark" else 1
             ]
         )
-        key = (label, icon, width, height, fg, accent)
+        background = (
+            ACCENTS[self.session._accent_name][0] if primary else tuple(cr.SURFACE)
+        )
+        border = accent if outline else tuple(cr.BORDER)
+        key = (label, icon, width, height, fg, accent, background, border, primary)
         if key not in self.action_textures:
             img = Image.new("RGBA", (max(50, width), height), (0, 0, 0, 0))
             draw = ImageDraw.Draw(img)
+            draw.rounded_rectangle(
+                (0, 0, img.width - 1, img.height - 1),
+                radius=8,
+                fill=background,
+                outline=None if primary else border,
+                width=1,
+            )
             font = ImageFont.truetype("C:/Windows/Fonts/segoeuib.ttf", 14)
             tw = draw.textlength(label, font=font)
             x = max(5, (width - tw - 30) / 2)
@@ -808,7 +860,7 @@ class DesktopApp(DesktopSettings, DesktopMobile, DesktopWorkflows, cr.Catalog):
                     draw.line((x + 3, y + 10, x + 17, y + 10), fill=accent, width=2)
                     draw.line((x + 10, y + 3, x + 10, y + 17), fill=accent, width=2)
                 elif icon == "folder":
-                    draw.line(
+                    draw.polygon(
                         [
                             (x + 2, y + 5),
                             (x + 8, y + 5),
@@ -819,15 +871,19 @@ class DesktopApp(DesktopSettings, DesktopMobile, DesktopWorkflows, cr.Catalog):
                             (x + 2, y + 5),
                         ],
                         fill=accent,
-                        width=2,
                     )
+                    draw.line((x + 4, y + 11, x + 17, y + 11), fill=fg, width=1)
                 elif icon == "database":
-                    draw.ellipse((x + 3, y + 2, x + 17, y + 8), outline=accent, width=2)
+                    draw.rounded_rectangle(
+                        (x + 2, y + 4, x + 18, y + 18), radius=3, fill=accent
+                    )
+                    draw.ellipse(
+                        (x + 2, y + 1, x + 18, y + 8), fill=accent, outline=fg, width=1
+                    )
                     draw.line((x + 3, y + 5, x + 3, y + 16), fill=accent, width=2)
                     draw.line((x + 17, y + 5, x + 17, y + 16), fill=accent, width=2)
-                    draw.arc(
-                        (x + 3, y + 11, x + 17, y + 19), 0, 180, fill=accent, width=2
-                    )
+                    draw.arc((x + 2, y + 5, x + 18, y + 13), 0, 180, fill=fg, width=1)
+                    draw.arc((x + 2, y + 10, x + 18, y + 18), 0, 180, fill=fg, width=1)
                 else:
                     draw.rectangle(
                         (x + 1, y + 3, x + 19, y + 17), outline=accent, width=2
@@ -835,7 +891,7 @@ class DesktopApp(DesktopSettings, DesktopMobile, DesktopWorkflows, cr.Catalog):
                     draw.line((x + 10, y + 3, x + 10, y + 17), fill=accent, width=2)
             else:
                 mask = render_svg_icon(
-                    resource_path("assets", icon), frame_size=22, content_size=19
+                    resource_path("assets", icon), frame_size=22, content_size=22
                 )
                 if mask is not None:
                     ico = Image.new("RGBA", mask.size, accent)
@@ -868,6 +924,7 @@ class DesktopApp(DesktopSettings, DesktopMobile, DesktopWorkflows, cr.Catalog):
             if outline
             else self.image_button_theme,
         )
+        self.action_buttons[b] = False
         return b
 
     def heading(self, title, parent):
@@ -944,8 +1001,18 @@ class DesktopApp(DesktopSettings, DesktopMobile, DesktopWorkflows, cr.Catalog):
                         // 4,
                     )
                     for label, icon, callback, primary in (
-                        ("Add a Book", "plus", lambda: self.workflow("add"), True),
-                        ("Open Catalog", "book", lambda: self.show("Catalog"), False),
+                        (
+                            "Add a Book",
+                            "icon-acquisitions.svg",
+                            lambda: self.workflow("add"),
+                            True,
+                        ),
+                        (
+                            "Open Catalog",
+                            "icon-catalog.svg",
+                            lambda: self.show("Catalog"),
+                            False,
+                        ),
                         (
                             "Open Poster Folder",
                             "folder",
@@ -1183,10 +1250,10 @@ class DesktopApp(DesktopSettings, DesktopMobile, DesktopWorkflows, cr.Catalog):
                 sortable=True,
                 resizable=True,
                 scrollY=True,
-                scrollX=True,
+                scrollX=False,
                 height=-1,
                 row_background=True,
-                policy=dpg.mvTable_SizingFixedFit,
+                policy=dpg.mvTable_SizingStretchProp,
                 freeze_rows=1,
                 clipper=True,
                 callback=self.sort_sales,
@@ -1201,7 +1268,7 @@ class DesktopApp(DesktopSettings, DesktopMobile, DesktopWorkflows, cr.Catalog):
                     dpg.add_table_column(
                         label=label,
                         user_data=key,
-                        width_fixed=True,
+                        width_stretch=True,
                         init_width_or_weight=width,
                         default_sort=key == self.sale_key,
                         prefer_sort_descending=key == self.sale_key
@@ -1623,12 +1690,10 @@ class DesktopApp(DesktopSettings, DesktopMobile, DesktopWorkflows, cr.Catalog):
             "outline_image_theme",
             "image_button_theme",
         ):
-            dpg.set_value(
-                attr + "-bg", cr.TEAL if attr == "primary_image_theme" else cr.SURFACE
-            )
+            dpg.set_value(attr + "-bg", (0, 0, 0, 0))
             dpg.set_value(
                 attr + "-border",
-                self.accent_text() if attr == "outline_image_theme" else cr.BORDER,
+                (0, 0, 0, 0),
             )
 
         dpg.set_value(
@@ -2004,12 +2069,18 @@ class DesktopApp(DesktopSettings, DesktopMobile, DesktopWorkflows, cr.Catalog):
                     dpg.add_text(subtitle)
                 dpg.add_spacer(
                     width=max(
-                        5, workspace - 210 - int(self._measure(subtitle, self.font))
+                        5, workspace - 220 - int(self._measure(subtitle, self.font))
                     )
                 )
-                self.styled_button(
-                    "Project on GitHub", self.session._open_github, width=130, height=30
-                )
+                with dpg.group():
+                    dpg.add_spacer(height=19)
+                    self.styled_button(
+                        "Project on GitHub",
+                        self.session._open_github,
+                        width=160,
+                        height=30,
+                        bold=True,
+                    )
         dpg.add_spacer(parent="body", height=7)
         height = max(260, client_size(self.hwnd)[1] - 348)
         with self.panel(height, parent="body", scroll=False) as panel:
@@ -2091,13 +2162,18 @@ class DesktopApp(DesktopSettings, DesktopMobile, DesktopWorkflows, cr.Catalog):
                         // 2,
                     )
                 )
-                dpg.add_button(
+                if not hasattr(self, "guide_nav_theme"):
+                    with dpg.theme() as self.guide_nav_theme:
+                        with dpg.theme_component(dpg.mvButton):
+                            dpg.add_theme_style(dpg.mvStyleVar_FrameRounding, 8)
+                back = dpg.add_button(
                     label="Back",
                     height=32,
                     width=56,
                     callback=lambda: self.about_shift(-1),
                     enabled=self.about_index > 0,
                 )
+                dpg.bind_item_theme(back, self.guide_nav_theme)
                 dpg.bind_item_theme(
                     dpg.add_button(
                         label="Next",
@@ -2256,9 +2332,20 @@ class DesktopApp(DesktopSettings, DesktopMobile, DesktopWorkflows, cr.Catalog):
             return
         x, y = dpg.get_mouse_pos(local=False)
         vw, vh = client_size(self.hwnd)
-        width, height = 235, 290
+        width, height = 190, 172
         x = max(0, min(x, vw - width - 4))
         y = max(0, min(y, vh - height - 4))
+        if not hasattr(self, "context_menu_theme"):
+            with dpg.theme() as self.context_menu_theme:
+                with dpg.theme_component(dpg.mvAll):
+                    dpg.add_theme_style(dpg.mvStyleVar_WindowPadding, 4, 4)
+                    dpg.add_theme_style(dpg.mvStyleVar_ItemSpacing, 0, 0)
+                    dpg.add_theme_style(dpg.mvStyleVar_FramePadding, 12, 1)
+                    dpg.add_theme_style(dpg.mvStyleVar_FrameBorderSize, 0)
+                    dpg.add_theme_style(dpg.mvStyleVar_FrameRounding, 0)
+                    dpg.add_theme_style(dpg.mvStyleVar_ButtonTextAlign, 0, 0.5)
+                    dpg.add_theme_color(dpg.mvThemeCol_Button, (0, 0, 0, 0))
+            # The menu inherits theme-aware hover and text colors.
         with dpg.window(
             tag="copy-context",
             label=row["copy_code"],
@@ -2288,12 +2375,13 @@ class DesktopApp(DesktopSettings, DesktopMobile, DesktopWorkflows, cr.Catalog):
             ):
                 dpg.add_button(
                     label=label,
-                    width=width - 10,
-                    height=30,
+                    width=width - 8,
+                    height=20,
                     enabled=enabled,
                     callback=lambda s, a, u: self.context_action(*u),
                     user_data=(action, cid),
                 )
+        dpg.bind_item_theme("copy-context", self.context_menu_theme)
 
     def context_action(self, action, cid):
         self.close_context()

@@ -550,8 +550,8 @@ class DesktopSettings:
                     )
                 item = dpg.add_image_button(
                     self.swatch_textures[key],
-                    width=35,
-                    height=35,
+                    width=25,
+                    height=25,
                     user_data=name,
                     callback=lambda s, a, u: self.accent_changed(s, u),
                 )
