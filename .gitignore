@@ -22,7 +22,8 @@ backups/
 *.sqlite3
 *.bak
 
-# Build output
+# Build and CI output
+/test-results/
 build/
 dist/
 /release-input/BookLedger-Android.apk

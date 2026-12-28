@@ -20,11 +20,13 @@ The Windows regression suite passed 772 tests with two legacy Tk geometry skips 
 
 ## v2.0.0 development - remaining migration phases
 
-1. Complete main-page visual alignment, including responsive layout and compact controls.
-2. Align and refine dialogs, Add/Edit Book windows, and other popups against the existing desktop design.
+1. Main-page visual alignment, including responsive layout and compact controls: accepted in manual visual review on December 28, 2026.
+2. Next: align and refine dialogs, Add/Edit Book windows, and other popups against the existing desktop design.
 3. Perform end-to-end functional acceptance, including data integrity, intake, mobile pairing and transfer, and integrated-graphics testing.
 4. Prepare release readiness: reconcile documentation, verification results and outstanding limitations.
 5. Build and verify final Windows packages and release artifacts. Publication remains a separate decision.
+
+Hosted CI now also runs the existing full Windows desktop and Flutter companion checks on pushes to the active migration branch. The `main` push and pull-request checks remain unchanged. This does not publish or package a release.
 
 ## v2.0.0 development - desktop visual acceptance refinements
 

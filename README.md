@@ -77,7 +77,7 @@ For Android development and release signing requirements, see the [Android guide
 
 ## Development checks
 
-The [CI workflow](.github/workflows/ci.yml) verifies pull requests targeting `main`, pushes to `main`, and manual runs. Its Windows job uses Python 3.14 and installs the project in editable mode from `pyproject.toml` with the constraints in `requirements-windows-build.txt`. It runs the complete pytest suite and reports the Tk display geometry and dependency consistency. The JUnit report includes captured test diagnostics and is retained for seven days, including on failure. The separate Ubuntu job pins Flutter 3.50.0, resolves the committed lockfile, runs all Flutter tests, verifies Dart formatting, and analyzes source. Informational analyzer notices remain visible. Warnings and errors fail the job.
+The [CI workflow](.github/workflows/ci.yml) verifies pull requests targeting `main`, pushes to `main` and the active `refactor/dear-pygui` migration branch, and manual runs. Its Windows job uses Python 3.14 and installs the project in editable mode from `pyproject.toml` with the constraints in `requirements-windows-build.txt`. It runs the complete pytest suite and reports the Tk display geometry and dependency consistency. The JUnit report includes captured test diagnostics and is retained for seven days, including on failure. The separate Ubuntu job pins Flutter 3.50.0, resolves the committed lockfile, runs all Flutter tests, verifies Dart formatting, and analyzes source. Informational analyzer notices remain visible. Warnings and errors fail the job.
 
 For desktop checks, run from the repository root in PowerShell:
 
